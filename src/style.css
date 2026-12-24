@@ -1,0 +1,148 @@
+/* A ministry form laid over a hillside: paper, ink and ruled lines. */
+:root {
+  --paper: #f5f0e3;
+  --ink: #26231f;
+  --rule: #b9b09b;
+  --stamp: #b8341b;
+  font-family: "Franklin Gothic Medium", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe0ea; user-select: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#box { position: fixed; display: none; border: 2px solid #fff; background: rgb(255 255 255 / 0.15); pointer-events: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+#tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.tag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 4px; font-size: 13px; line-height: 1; will-change: transform; }
+.tag b { background: var(--paper); border: 1px solid var(--ink); min-width: 18px; padding: 2px 4px; text-align: center; }
+.tag svg { width: 12px; height: 12px; }
+.tag b { display: flex; align-items: center; gap: 3px; }
+svg { fill: currentColor; vertical-align: -2px; }
+svg .hole { fill: var(--paper); }
+button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
+.tag.good svg .hole { fill: #2f7d4b; }
+.tag.bad svg .hole { fill: var(--stamp); }
+.tag.good b { background: #2f7d4b; color: #fff; }
+.tag.bad b { background: var(--stamp); color: #fff; }
+.tag.good b::after { content: "\25B2"; font-size: 10px; }
+.tag.bad b::after { content: "\25BC"; font-size: 10px; }
+.tag.on b { background: var(--ink); color: var(--paper); }
+.bar { width: 46px; height: 7px; background: rgb(38 35 31 / 0.75); padding: 1px; }
+.bar i { display: block; height: 100%; background: #f5f0e3; transform-origin: left; }
+.bar i.low { background: #ff6a4a; }
+
+#top { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 170px minmax(240px, 34vw) 170px; align-items: center; background: var(--paper); border: 1px solid var(--ink); pointer-events: none; }
+.name { padding: 9px 14px; font-size: 17px; white-space: nowrap; }
+.name.right { text-align: right; }
+.name::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; background: var(--c); border-radius: var(--r); vertical-align: -1px; }
+#meter { position: relative; height: 38px; border: solid var(--ink); border-width: 0 1px; overflow: hidden; }
+#fill { position: absolute; inset: 0 auto 0 0; width: 50%; border-right: 3px solid var(--ink); }
+#zero { position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px dashed rgb(38 35 31 / 0.6); }
+#gain { position: absolute; inset: 0; display: grid; place-items: center; font-size: 17px; }
+#gain span { background: var(--paper); padding: 2px 8px; font-variant-numeric: tabular-nums; }
+#clock { position: absolute; top: -1px; bottom: -1px; left: calc(100% + 8px); display: grid; place-items: center; background: var(--ink); color: var(--paper); padding: 4px 12px; font-size: 19px; font-variant-numeric: tabular-nums; }
+
+#news { position: fixed; left: 16px; bottom: 116px; max-width: min(760px, 70vw); display: flex; background: var(--paper); border: 1px solid var(--ink); font-size: 17px; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
+#news.on { opacity: 1; }
+#news b { background: var(--stamp); color: #fff; padding: 8px 10px; font-weight: normal; }
+#news span { padding: 8px 14px; }
+
+#bottom { position: fixed; left: 16px; right: 16px; bottom: 14px; display: flex; justify-content: space-between; gap: 16px; pointer-events: none; }
+#squads, #orders { display: flex; pointer-events: auto; background: var(--paper); border: 1px solid var(--ink); }
+#squads button, #orders button { background: none; border: 0; border-right: 1px solid var(--rule); padding: 10px 14px; text-align: left; min-width: 118px; height: 88px; }
+#squads button:last-child, #orders button:last-child { border-right: 0; }
+#squads button:hover, #orders button:hover { background: #e9e1cc; }
+#squads button.on { background: var(--ink); color: var(--paper); }
+#squads strong { font-size: 21px; font-weight: normal; }
+#squads svg { width: 15px; height: 15px; margin: 0 6px; }
+#squads strong span { font-size: 17px; }
+#squads .all { min-width: 0 !important; padding: 0 14px; font-size: 17px; }
+#squads em { font-style: normal; float: right; font-size: 14px; margin: 5px 0 0 12px; }
+#squads small, #orders small { display: block; font-size: 13px; margin-top: 3px; opacity: 0.8; }
+#squads .bar { width: 100%; margin-top: 7px; background: rgb(120 112 96 / 0.45); }
+#squads .bar i { background: #3b8a55; }
+#squads .bar i.low { background: #d2452a; }
+#orders { min-width: 0; }
+#orders button { min-width: 138px; }
+#orders span { white-space: nowrap; }
+#orders button.on { box-shadow: inset 0 -4px var(--ink); }
+#orders kbd { float: right; font: inherit; border: 1px solid var(--rule); padding: 0 6px; }
+#orders span { font-size: 18px; }
+#bottom.off { visibility: hidden; }
+
+#perf { position: fixed; right: 10px; top: 10px; font: 12px/1.4 ui-monospace, monospace; background: var(--paper); padding: 4px 8px; display: none; white-space: pre; }
+
+#card { position: fixed; inset: 0; display: none; place-items: center; background: rgb(38 35 31 / 0.35); padding: 20px; overflow: auto; }
+#card.on { display: grid; }
+#paper { background: var(--paper); border: 1px solid var(--ink); padding: 30px 36px; width: min(680px, 100%); box-shadow: 6px 6px 0 rgb(38 35 31 / 0.35); }
+#paper h1 { font-weight: normal; font-size: 38px; line-height: 1.05; margin: 0 0 6px; }
+#paper h2 { font-weight: normal; font-size: 21px; margin: 0 0 14px; }
+.rack { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; font-size: 16px; }
+.rack svg { width: 18px; height: 18px; margin-right: 8px; vertical-align: -3px; }
+.rack b { font-weight: normal; border-bottom: 1px solid var(--ink); }
+#paper p { font-size: 18px; line-height: 1.4; margin: 0 0 14px; }
+#paper table { width: 100%; border-collapse: collapse; margin: 14px 0 20px; font-size: 16px; }
+#paper th, #paper td { text-align: left; font-weight: normal; padding: 7px 8px 7px 0; border-top: 1px solid var(--rule); vertical-align: top; }
+#paper thead th { border-top: 0; font-size: 14px; }
+#paper td.n, #paper th.n { text-align: right; font-variant-numeric: tabular-nums; }
+#paper .go { background: var(--ink); color: var(--paper); border: 0; font-size: 20px; padding: 13px 26px; }
+#paper .go:hover { background: #47413a; }
+#paper .note { font-size: 15px; opacity: 0.8; margin: 0 0 16px; }
+#paper blockquote { margin: 0 0 10px; font-size: 17px; line-height: 1.35; padding: 0; }
+#paper blockquote b { font-weight: normal; border-bottom: 1px solid var(--ink); }
+
+@media (max-width: 1180px) {
+  #squads button { min-width: 84px; padding: 8px 10px; }
+  #orders button { min-width: 88px; padding: 8px 10px; }
+  #orders small { display: none; }
+  #top { grid-template-columns: 150px minmax(160px, 30vw) 150px; }
+  .name { font-size: 15px; padding: 9px 10px; }
+}
+
+/* Fingers have no keys. */
+@media (pointer: coarse) {
+  #orders kbd { display: none; }
+  #orders button, #squads button { touch-action: manipulation; }
+}
+
+/* A phone on its side: everything smaller, so the hill gets the room. */
+@media (max-height: 520px) {
+  #top { top: calc(6px + env(safe-area-inset-top)); grid-template-columns: 126px minmax(120px, 24vw) 126px; }
+  #meter { height: 26px; }
+  #gain, .name { font-size: 13px; }
+  .name { padding: 4px 8px; }
+  .name::before { width: 9px; height: 9px; margin-right: 5px; }
+  #clock { font-size: 15px; padding: 0 8px; }
+  #news { bottom: calc(60px + env(safe-area-inset-bottom)); left: max(8px, env(safe-area-inset-left)); max-width: calc(100vw - 16px); font-size: 12px; white-space: nowrap; }
+  #news b { padding: 4px 7px; }
+  #news span { padding: 4px 9px; }
+  #bottom { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: calc(6px + env(safe-area-inset-bottom)); gap: 8px; }
+  #squads button, #orders button { height: 48px; min-width: 62px; padding: 5px 8px; }
+  #squads strong { font-size: 16px; }
+  #squads strong span, #squads small { display: none; }
+  #squads em { font-size: 13px; margin: 3px 0 0 6px; }
+  #paper .note { font-size: 13px; margin: 0 0 10px; }
+  #squads svg { margin: 0 2px 0 5px; }
+  #orders button { min-width: 0; padding: 5px 13px; }
+  #orders span { font-size: 15px; }
+  .tag { font-size: 11px; }
+  .bar { width: 32px; height: 5px; }
+  #card { padding: 8px; }
+  #paper { padding: 14px 20px; width: min(760px, 100%); }
+  #paper h1 { font-size: 26px; }
+  #paper h2 { font-size: 15px; margin-bottom: 6px; }
+  #paper p, #paper blockquote { font-size: 14px; margin-bottom: 7px; }
+  #paper table { font-size: 13px; margin: 6px 0 10px; }
+  #paper th, #paper td { padding: 3px 6px 3px 0; }
+  .rack { font-size: 13px; gap: 4px 16px; }
+  /* Always in sight, however short the page around the game makes it. */
+  #paper .go { font-size: 16px; padding: 9px 20px; position: sticky; bottom: 0; display: block; margin-left: auto; }
+}
+
+/* Held upright there is no room for a hill this wide. */
+#turn { display: none; }
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 600px) {
+  #turn { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--paper); font-size: 22px; text-align: center; padding: 30px; }
+}

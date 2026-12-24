@@ -1,0 +1,107 @@
+import type { Match, Side } from '../sim/match.ts';
+import { COUNTRY, other } from './look.ts';
+
+/**
+ * What television says about it. Every line is a template that either country
+ * can be the subject of, and both draw from the same list, so the game cannot
+ * have a favorite. The butt of the joke is a ministry, a general or a
+ * studio, never the people on the hill.
+ */
+export const LINES = {
+  opening: [
+    'Live from the hill: {us} and {them} open talks. The talks are mostly leaning.',
+    'Both governments confirm the hill is worthless and theirs.',
+    'Weapons are banned under the treaty. The mallets are described as furniture.',
+  ],
+  gain: [
+    '{us} ministry: the new gravel has always been ours, since just now.',
+    '{us} general raises a cup of tea to the bravery of others.',
+    '{us} parliament votes to name the new meter after the finance minister.',
+    'A ribbon is being cut on the {us} side. The ribbon is the border.',
+    '{us} state television interrupts the weather to show the same shove again.',
+  ],
+  loss: [
+    '{us} general: we are advancing toward our own kitchens.',
+    '{us} ministry denies losing ground. It says the ground was reassigned.',
+    '{us} general describes the fall back as a very fast parade.',
+    'New {us} maps are ready. The old {us} maps are also correct.',
+    '{us} minister of posts asks everyone to stop moving the posts.',
+  ],
+  fall: [
+    '{us} ministry: our man did not fall. He inspected the slope.',
+    'Slow motion replay after the break. Then the same replay from below.',
+    '{us} general has asked gravity for an apology.',
+    'Ratings are up. The man on screen is on his way down.',
+    '{us} ministry: that was a stick, not a weapon. It was on a walk.',
+    'Both generals agree the mallet is a purely defensive cushion.',
+    '{us} embassy returns a stone and asks for the receipt.',
+  ],
+  hats: [
+    '{us} hat ministry insists there is no hat shortage.',
+    'Hats on the hill now outnumber reasons for being on the hill.',
+  ],
+  quiet: [
+    'Our border expert: it is a very nice pebble.',
+    'Nothing is happening. We will stay with it.',
+    'Both generals agree that the other general started it.',
+  ],
+} as const;
+
+type Topic = keyof typeof LINES;
+/** Long enough to read twice. */
+const HOLD = 7;
+
+export class News {
+  private readonly match: Match;
+  private readonly used = new Map<string, number>();
+  private nextAt = 2.5;
+  private mark = 0;
+  private falls: [number, number] = [0, 0];
+  private hats: [number, number] = [0, 0];
+
+  constructor(match: Match) { this.match = match; }
+
+  /** A new line, or null to leave the old one up. */
+  update(): string | null {
+    const m = this.match;
+    if (m.time < this.nextAt || m.over) return null;
+    this.nextAt = m.time + HOLD;
+    const moved = m.gained - this.mark;
+    this.mark = m.gained;
+    const fell = ([0, 1] as const).map((s) => m.cost[s].falls - this.falls[s]) as [number, number];
+    const lost = ([0, 1] as const).map((s) => m.cost[s].hats - this.hats[s]) as [number, number];
+    this.falls = [m.cost[0].falls, m.cost[1].falls];
+    if (m.time < 9) return this.pick('opening', 0);
+    if (Math.abs(moved) > 0.35) {
+      // Winner and loser take turns at the microphone.
+      const winner: Side = moved > 0 ? 0 : 1;
+      return Math.random() < 0.5 ? this.pick('gain', winner) : this.pick('loss', other(winner));
+    }
+    if (lost[0] + lost[1] > 14) {
+      this.hats = [m.cost[0].hats, m.cost[1].hats];
+      return this.pick('hats', lost[0] >= lost[1] ? 0 : 1);
+    }
+    if (fell[0] + fell[1] > 2) return this.pick('fall', fell[0] >= fell[1] ? 0 : 1);
+    return this.pick('quiet', Math.random() < 0.5 ? 0 : 1);
+  }
+
+  /** The line heard least so far, so nothing repeats while others wait. */
+  private pick(topic: Topic, side: Side): string {
+    const pool = [...LINES[topic]].sort((a, b) =>
+      (this.used.get(a) ?? 0) - (this.used.get(b) ?? 0) || Math.random() - 0.5);
+    const line = pool[0]!;
+    this.used.set(line, (this.used.get(line) ?? 0) + 1);
+    return fill(line, side);
+  }
+}
+
+export const fill = (line: string, side: Side): string =>
+  line.replaceAll('{us}', COUNTRY[side]).replaceAll('{them}', COUNTRY[other(side)]);
+
+/** Both governments always win. Only the reason changes. */
+export function statement(match: Match, side: Side): string {
+  const g = side === 0 ? match.gained : -match.gained;
+  if (match.winner === null) return 'Victory. The hill is exactly where we wanted it.';
+  if (g > 0) return `Victory. We have taken ${g.toFixed(1)} meters of gravel and will take questions tomorrow.`;
+  return `Victory. The enemy is now ${(-g).toFixed(1)} meters further from his own kitchen.`;
+}
