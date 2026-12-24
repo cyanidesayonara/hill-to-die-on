@@ -1,0 +1,39 @@
+import { expect, test } from 'vitest';
+import { Match, type Fighter } from '../src/sim/match.ts';
+import { charge, plan, type Player } from '../src/sim/players.ts';
+
+/**
+ * Two armies that are mirror images of each other must stay that way. If they
+ * do not, some rule knows left from right and one country has it easier. It
+ * takes hundreds of matches to see that in the results and seconds here.
+ */
+function mirrored(seed: number, player: () => Player, seconds: number): number {
+  const m = new Match({ seed });
+  const pairs: [Fighter, Fighter][] = [];
+  for (const a of m.fighters.filter((f) => f.side === 0)) {
+    const files = m.squads[0][a.squad]!.files;
+    const b = m.fighters.find((f) => f.side === 1 && f.squad === a.squad && f.rank === a.rank && f.file === files - 1 - a.file)!;
+    Object.assign(b, { mass: a.mass, rest: a.rest, x: -a.x, z: a.z });
+    pairs.push([a, b]);
+  }
+  // The dice and the beat of the shoving are the same for both.
+  const inside = m as unknown as { rng: () => number; beat: [number[], number[]] };
+  inside.rng = () => 0.5;
+  inside.beat[1] = [...inside.beat[0]];
+  const left = player();
+  const right = player();
+  let worst = 0;
+  while (m.time < seconds) {
+    left(m, 0);
+    right(m, 1);
+    m.step();
+    for (const [a, b] of pairs) worst = Math.max(worst, Math.abs(a.x + b.x), Math.abs(a.z - b.z));
+  }
+  return worst;
+}
+
+// Rounding errors grow in a crowd, so this cannot run a whole match. After
+// ten seconds they are far below a millimeter; a real difference is not.
+test.each([['charge', charge], ['plan', plan]] as const)('%s: neither side has it easier', (_, player) => {
+  for (let seed = 1; seed <= 8; seed++) expect(mirrored(seed, player, 10)).toBeLessThan(0.0001);
+});

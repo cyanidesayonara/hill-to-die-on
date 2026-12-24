@@ -117,18 +117,14 @@ const OPENING = 5;
 const TASTE = 2;
 
 /**
- * Everyone walks to the crest one stretch further up than they started, so
- * shields meet poles, poles meet mallets and mallets meet slingers, all from
- * above and without crossing. Slingers stay behind the middle.
+ * Everyone walks to the crest along the ledge they start on. Climbing a face
+ * to fight on the next ledge up was the best opening on the old, gentle hill.
+ * Here it beat a charge 37 to 11, and this beat it 49 to 1. Slingers stay behind.
  */
-export function oneUp(m: Match, side: Side, crest = 0.5): void {
+export function ownLedge(m: Match, side: Side): void {
   const home = side === 0 ? -1 : 1;
-  const mine = m.squads[side];
-  for (const s of mine) {
-    const above = mine[s.id + 1];
-    const x = home * (s.arm === 'sling' ? 9 : crest);
-    const z = s.arm === 'sling' ? FIELD_Z / 2 : above ? above.z - 1 : s.z;
-    m.command(side, { squads: [s.id], kind: 'go', x, z, fx: -home, fz: 0 });
+  for (const s of m.squads[side]) {
+    m.command(side, { squads: [s.id], kind: 'go', x: home * (s.arm === 'sling' ? 6 : 0.5), z: s.z, fx: -home, fz: 0 });
   }
 }
 
@@ -176,14 +172,15 @@ function pairs(m: Match, side: Side): Map<Squad, Squad> {
 }
 
 /**
- * The simple plan: open one stretch up, then give every squad an opponent of
+ * The simple plan: everyone stays on their ledge, then give every squad an opponent of
  * its own, dig in until that one is tired and then shove, catch breath when
  * nobody is close and walk the border forward where nobody is in the way.
+ * Without patience it shoves at once, and a slow thinker looks up less often.
  */
-export const plan = (): Player => {
+export const plan = (patience = PATIENCE, think = 0.5): Player => {
   let opened = false;
-  return every(0.5, (m, side) => {
-    if (!opened) { opened = true; oneUp(m, side); }
+  return every(think, (m, side) => {
+    if (!opened) { opened = true; ownLedge(m, side); }
     if (m.time < OPENING) return;
     const match = pairs(m, side);
     for (const s of m.squads[side]) {
@@ -197,7 +194,7 @@ export const plan = (): Player => {
       if (foe.d > 6 && s.stamina < TIRED) { order('hold'); continue; }
       if (s.arm !== 'sling' && !business(m, s)) { stroll(m, s); continue; }
       const patient = s.contact && s.arm !== 'sling' && foe.squad.order === 'push'
-        && foe.squad.stamina > s.stamina - PATIENCE;
+        && foe.squad.stamina > s.stamina - patience;
       const wrong = (MATCHUP[s.arm][foe.squad.arm] ?? 0) < 0 && foe.squad.order === 'push';
       if (foe.d < 5 && (patient || (wrong && (s.contact || !below(m, s, foe.squad))))) order('brace');
       else shoveAt(m, s, foe.squad);

@@ -112,6 +112,10 @@ export interface MatchOptions {
 /** Math.hypot is slow, and browsers may round it differently. The square root
  *  is exact everywhere, so a seed plays the same match in more places. */
 const len = (x: number, z: number) => Math.sqrt(x * x + z * z);
+/** Of two equally near, the one further up the hill. Never the first in the
+ *  list: squads are numbered uphill on one side and downhill on the other. */
+const nearer = (d: number, o: Fighter, near: number, best: Fighter | null) =>
+  d < near - 1e-6 || (d < near + 1e-6 && best !== null && o.z > best.z);
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const newCost = (): Cost => ({
   falls: 0, faceplants: 0, hats: 0, sulkSeconds: 0, metersRolled: 0, longestRoll: 0,
@@ -317,11 +321,18 @@ export class Match {
   private dress(s: Squad): void {
     const men = this.fighters.filter((f) => f.side === s.side && f.squad === s.id && f.state === 'up');
     const files = Math.min(s.files, Math.max(1, men.length));
-    const ahead = (f: Fighter) => f.x * s.fx + f.z * s.fz;
-    const across = (f: Fighter) => f.x * s.fz - f.z * s.fx;
-    men.sort((a, b) => ahead(b) - ahead(a) || a.id - b.id);
+    // Whole millimeters, and whoever is further up the hill goes first when
+    // two are level. With their numbers to decide, the front man of a column
+    // stepped uphill in one country and downhill in the other. On the
+    // mountain a charge against itself went 127 to 87.
+    const mm = (v: number) => Math.round(v * 1000);
+    const ahead = (f: Fighter) => mm(f.x * s.fx + f.z * s.fz);
+    const across = (f: Fighter) => mm(f.x * s.fz - f.z * s.fx);
+    const uphill = s.fx < 0 ? -1 : 1;
+    men.sort((a, b) => ahead(b) - ahead(a) || mm(b.z) - mm(a.z) || a.id - b.id);
     for (let r = 0; r * files < men.length; r++) {
-      const row = men.slice(r * files, (r + 1) * files).sort((a, b) => across(a) - across(b) || a.id - b.id);
+      const row = men.slice(r * files, (r + 1) * files).sort((a, b) =>
+        across(a) - across(b) || (ahead(b) - ahead(a)) * uphill || a.id - b.id);
       // A short last rank stands in the middle.
       const shift = (s.files - row.length) / 2;
       row.forEach((f, i) => { f.rank = r; f.file = i + shift; });
@@ -371,6 +382,10 @@ export class Match {
           continue;
         }
         s.mx /= s.up; s.mz /= s.up; s.stamina /= s.up;
+      }
+      // Only now, because squads make room for where the others stand.
+      for (const s of this.squads[side]) {
+        if (s.up === 0) continue;
         if (this.wasUp[side][s.id] !== s.up) {
           this.wasUp[side][s.id] = s.up;
           this.dress(s);
@@ -391,8 +406,9 @@ export class Match {
     const cross = s.fx * z - s.fz * x;
     const dot = s.fx * x + s.fz * z;
     // Small steps, so the angle and its sine are the same thing. Straight
-    // behind has no short way round, so it always goes the same way.
-    const turn = dot < 0 ? (cross < 0 ? -most : most) : clamp(cross, -most, most);
+    // behind has no short way round, so both countries turn uphill.
+    const way = Math.abs(cross) > 1e-6 ? cross : s.fx;
+    const turn = dot < 0 ? (way < 0 ? -most : most) : clamp(cross, -most, most);
     const fx = s.fx - s.fz * turn;
     const fz = s.fz + s.fx * turn;
     const l = len(fx, fz);
@@ -665,7 +681,9 @@ export class Match {
     const steep = len(gx, gz);
     const footing = 1 / Math.sqrt(1 + steep * steep * 2);
     const steady = legs * (order === 'push' ? T.EFFORT.push : share) * footing * (T.TIRED_LEGS + (1 - T.TIRED_LEGS) * f.stamina);
-    const cap = legs * share * footing * (T.TIRED_LEGS + (1 - T.TIRED_LEGS) * f.stamina);
+    let cap = legs * share * footing * (T.TIRED_LEGS + (1 - T.TIRED_LEGS) * f.stamina);
+    // Nobody slides off a mountain without help.
+    if (f.pressure === 0) cap = Math.max(cap, steep * T.SLOPE_PULL * T.SURE_FOOTED);
 
     // The legs carry the fighter first and push with what is left, so
     // whoever is overpowered goes where they are shoved. If the slope and the
@@ -833,7 +851,7 @@ export class Match {
       let near = T.STONE_SIZE;
       for (const o of men) {
         const d = len(o.x - s.x, o.z - s.z);
-        if (o.side !== s.side && o.state === 'up' && d < near) { hit = o; near = d; }
+        if (o.side !== s.side && o.state === 'up' && nearer(d, o, near, hit)) { hit = o; near = d; }
       }
       if (!hit) continue;
       this.land(hit, 'sling', s.x - s.x0, s.z - s.z0, 1);
@@ -860,7 +878,7 @@ export class Match {
       const dz = o.z - f.z;
       if (Math.abs(dx) > near || Math.abs(dz) > near) continue;
       const d = len(dx, dz);
-      if (d < near && dx * f.fx + dz * f.fz > 0.4 * d) { best = o; near = d; }
+      if (nearer(d, o, near, best) && dx * f.fx + dz * f.fz > 0.4 * d) { best = o; near = d; }
     }
     return best;
   }
@@ -876,7 +894,7 @@ export class Match {
       if (d < T.ARMS.sling.reach) seen.push([d, o]);
     }
     if (seen.length === 0) return null;
-    seen.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id);
+    seen.sort((a, b) => Math.round((a[0] - b[0]) * 1000) || b[1].z - a[1].z);
     // One of the nearest few, or eight stones land on the same hat.
     return seen[Math.min(seen.length - 1, Math.floor(pick * 8))]![1];
   }
@@ -899,14 +917,12 @@ export class Match {
     const force = T.TIRED_BLOW + (1 - T.TIRED_BLOW) * f.stamina;
     this.land(first, f.arm, first.x - f.x, first.z - f.z, force);
     if (f.arm === 'mallet') {
-      // The closest one, never the first in the list: squads are numbered
-      // uphill on one side and downhill on the other.
       let second: Fighter | null = null;
       let near: number = T.SWEEP;
       for (const o of this.fighters) {
         if (o === first || o.side === f.side || o.state !== 'up') continue;
         const d = len(o.x - first.x, o.z - first.z);
-        if (d < near) { second = o; near = d; }
+        if (nearer(d, o, near, second)) { second = o; near = d; }
       }
       if (second) this.land(second, f.arm, second.x - f.x, second.z - f.z, force);
     }

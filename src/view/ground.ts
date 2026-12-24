@@ -7,6 +7,22 @@ import { COAT } from './look.ts';
 
 const POST_COUNT = 11;
 const TAPE_STEPS = 60;
+/** Meters between the corners of the ground. A rock face is 2.8 m wide. */
+const FINE = 0.6;
+/** Meters a corner of bare rock sticks out. More, and boots sink into it. */
+const ROUGH = 0.16;
+
+/** Grid lines from one stop to the next, each stretch with its own spacing. */
+function lines(stops: [number, number][]): number[] {
+  const out: number[] = [];
+  stops.forEach(([from, gap], i) => {
+    const to = stops[i + 1]?.[0];
+    if (to === undefined) { out.push(from); return; }
+    const n = Math.round((to - from) / gap);
+    for (let k = 0; k < n; k++) out.push(from + ((to - from) * k) / n);
+  });
+  return out;
+}
 
 /** Smooth bumps for color only. The hill the match knows has none. */
 function patch(x: number, z: number): number {
@@ -62,24 +78,33 @@ export class Ground {
 
   private makeHill(): THREE.Mesh {
     const { terrain } = this.match;
-    const X = 74;
-    const z0 = -14;
-    const z1 = 78;
-    const nx = 148;
-    const nz = 122;
+    // Fine where people stand, coarse where nobody does.
+    const xs = lines([[-74, 2], [-FIELD_X - 2, FINE], [FIELD_X + 2, 2], [74, 2]]);
+    const zs = lines([[-14, 1.5], [-2, FINE], [FIELD_Z + 2, 1.2], [78, 1]]);
+    const nx = xs.length - 1;
+    const nz = zs.length - 1;
     const pos: number[] = [];
     const col: number[] = [];
+    const stone: number[] = [];
     const index: number[] = [];
     const gravel = new THREE.Color(0xc4b8a2);
     const dirt = new THREE.Color(0xb0a18a);
     const grass = new THREE.Color(0xb0b08c);
     const snow = new THREE.Color(0xf4f6f6);
     const rock = new THREE.Color(0x8d8b8a);
+    const turf = new THREE.Color(0xa9b27c);
     const c = new THREE.Color();
     for (let j = 0; j <= nz; j++) {
       for (let i = 0; i <= nx; i++) {
-        const x = -X + (i / nx) * 2 * X;
-        const z = z0 + (j / nz) * (z1 - z0);
+        // Outside the field corners fall together three by three, so that the
+        // mountain behind has facets and not pleats.
+        const far = zs[j]! < -1.9 || zs[j]! > FIELD_Z + 1.9;
+        const wide = Math.abs(xs[i]!) > FIELD_X + 1.9;
+        const ci = far && !wide ? Math.round(i / 5) * 5 : i;
+        const cj = wide && !far ? Math.round(j / 4) * 4 : j;
+        const x = xs[ci]!;
+        const z = zs[cj]!;
+        const rough = (makeRng(ci * 977 + cj)() - 0.5) * 2;
         const p = patch(x, z);
         const above = Math.max(0, z - FIELD_Z - 0.5);
         const beside = Math.max(0, Math.abs(x) - FIELD_X - 7);
@@ -87,8 +112,16 @@ export class Ground {
         let y = terrain.height(x, z);
         y += above * (0.75 + 0.35 * patch(x * 0.35, z * 0.3)) + Math.min(1, above / 4) * patch(x * 1.4, z) * 1.6;
         y += beside * 0.35 * (1 + patch(z * 0.4, x * 0.3)) - below * 0.7;
-        pos.push(x, y, -z);
         c.copy(gravel).lerp(p > 0.12 ? grass : dirt, Math.min(0.75, Math.abs(p) * 1.6));
+        // Bare rock where it is too steep for anything to grow, turf on the
+        // ledges. That is how you see from above where a squad can stand.
+        const [gx, gz] = terrain.grade(x, z);
+        const steep = Math.hypot(gx, gz);
+        const bare = THREE.MathUtils.smoothstep(steep + p * 0.12, 0.35, 0.7);
+        const outside = above + beside + below > 0.5;
+        stone.push(outside ? THREE.MathUtils.clamp(Math.max(bare, above / 2), 0, 1) : bare);
+        pos.push(x, y + rough * (above > 1 ? 1.1 : outside ? 0.3 : ROUGH * bare), -z);
+        c.lerp(turf, (1 - bare) * 0.45);
         if (above > 0) c.lerp(rock, Math.min(1, above / 3));
         const white = above / 16 + beside / 26 + p * 0.4 - 0.15;
         if (above + beside > 0.5) c.lerp(snow, THREE.MathUtils.clamp(white * 2.4, 0, 1));
@@ -103,6 +136,7 @@ export class Ground {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('stone', new THREE.Float32BufferAttribute(stone, 1));
     g.setIndex(index);
     g.computeVertexNormals();
     const m = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -114,15 +148,20 @@ export class Ground {
       s.uniforms.uLeft = { value: new THREE.Color(COAT[0]) };
       s.uniforms.uRight = { value: new THREE.Color(COAT[1]) };
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vSpot;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position;');
+        .replace('#include <common>', '#include <common>\nattribute float stone;\nvarying float vStone;\nvarying vec3 vSpot;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position;\nvStone = stone;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
           varying vec3 vSpot;
+          varying float vStone;
           uniform float uBorder[${POSTS}];
           uniform vec3 uLeft;
           uniform vec3 uRight;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
+          // Rock has a hard edge and hard faces, like the stones around it.
+          float bare = step(0.5, vStone);
+          float snowy = smoothstep(0.86, 0.93, min(diffuseColor.g, diffuseColor.b));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.235, 0.215, 0.2), bare * (1.0 - snowy));
           float up = clamp(-vSpot.z, 0.0, ${(FIELD_Z - 0.001).toFixed(3)});
           int at = int(floor(up));
           float line = mix(uBorder[at], uBorder[at + 1], fract(up));
@@ -132,7 +171,7 @@ export class Ground {
           float taken = step(min(0.0, line), x) * step(x, max(0.0, line));
           float hatch = smoothstep(0.35, 0.45, abs(fract((x + vSpot.z) * 0.55) - 0.5) * 2.0);
           float tint = 0.24 + taken * (0.14 + 0.24 * hatch);
-          diffuseColor.rgb = mix(diffuseColor.rgb, owner, tint * inside);
+          diffuseColor.rgb = mix(diffuseColor.rgb, owner, tint * inside * (1.0 - 0.45 * bare));
           // Contour lines, one per half meter of height, as on a map. They are
           // the quickest way to see where downhill is.
           float level = vSpot.y * 2.0;
@@ -141,7 +180,9 @@ export class Ground {
           float contour = 1.0 - smoothstep(w * (0.6 + bold), w * (1.4 + bold), abs(fract(level + 0.5) - 0.5));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.16, 0.12), contour * inside * (0.28 + 0.14 * bold));
           float chalk = (1.0 - smoothstep(0.07, 0.12, abs(x))) * step(fract(up * 0.7), 0.6);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97), chalk * inside * 0.85);`);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97), chalk * inside * 0.85);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          if (vStone > 0.5 || inside < 0.5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));`);
     };
     const mesh = new THREE.Mesh(g, m);
     mesh.receiveShadow = true;

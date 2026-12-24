@@ -1,4 +1,4 @@
-import { FIELD_X, FIELD_Z, HOME_RISE, HOME_RISE_FROM, SLOPE, SPUR_HEIGHT, SPUR_WIDTH } from './tuning.ts';
+import * as T from './tuning.ts';
 
 /**
  * hill: the map. The same on both sides, so neither country has the better
@@ -24,37 +24,54 @@ const smooth = (t: number) => {
 const logistic = (t: number, w: number) => 1 / (1 + Math.exp(-t / w));
 const smoothSlope = (t: number) => (t <= 0 || t >= 1 ? 0 : 6 * t * (1 - t));
 
-const FOOT = 5;
-const LEDGE = FIELD_Z - 6;
+/** Meters over which the ground bends up toward each home. */
 const BEND = 1.2;
-const FLAT = 0.04;
-const TOP = 0.1;
 
-/** A flat run-out at the bottom, a steep middle and an easier ledge on top,
- *  with the spur down the middle and rising ground near each home. */
-function hill(x: number, z: number): number {
-  const mountain =
-    FLAT * z + (SLOPE - FLAT) * softplus(z - FOOT, BEND) - (SLOPE - TOP) * softplus(z - LEDGE, BEND);
-  const spur = SPUR_HEIGHT * Math.exp(-((x / SPUR_WIDTH) ** 2)) * smooth((z - 1) / 7);
-  const home = HOME_RISE * softplus(Math.abs(x) - HOME_RISE_FROM, BEND);
-  return mountain + spur + home;
-}
-
-function hillGrade(x: number, z: number): [number, number] {
-  const bump = SPUR_HEIGHT * Math.exp(-((x / SPUR_WIDTH) ** 2));
-  const gx =
-    ((-2 * x) / (SPUR_WIDTH * SPUR_WIDTH)) * bump * smooth((z - 1) / 7) +
-    Math.sign(x) * HOME_RISE * logistic(Math.abs(x) - HOME_RISE_FROM, BEND);
-  const gz =
-    FLAT + (SLOPE - FLAT) * logistic(z - FOOT, BEND) - (SLOPE - TOP) * logistic(z - LEDGE, BEND) +
-    (bump * smoothSlope((z - 1) / 7)) / 7;
-  return [gx, gz];
+/**
+ * Four ledges with a rock face between each two, a ridge down the middle where
+ * the border starts and a gully on each side, which is the easy way up. Gives
+ * the height and both slopes. Every part is the same left and right.
+ */
+function mountain(x: number, z: number): [number, number, number] {
+  const s = Math.sign(x);
+  const a = Math.abs(x);
+  // Edges of the ledges wander, or they would look like stairs.
+  const w = 0.7 * Math.sin(a * 0.55 + 0.6);
+  const wx = 0.7 * 0.55 * Math.cos(a * 0.55 + 0.6);
+  let steps = 0;
+  let stepsZ = 0;
+  let stepsX = 0;
+  T.FACES.forEach((at, i) => {
+    const sign = i % 2 === 0 ? 1 : -1;
+    const t = (z - at - sign * w) / T.FACE_WIDE + 0.5;
+    const d = (T.FACE_RISE * smoothSlope(t)) / T.FACE_WIDE;
+    steps += T.FACE_RISE * smooth(t);
+    stepsZ += d;
+    stepsX -= d * sign * wx;
+  });
+  // The same climb without steps, for the gullies.
+  const even = (T.FACE_RISE * T.FACES.length) / T.FIELD_Z;
+  const g = Math.exp(-(((a - T.GULLY_AT) / T.GULLY_WIDE) ** 2));
+  const gx = ((-2 * (a - T.GULLY_AT)) / (T.GULLY_WIDE * T.GULLY_WIDE)) * g;
+  const r = T.GULLY_EVEN * g;
+  const rx = T.GULLY_EVEN * gx;
+  const top = smooth((z - 1) / 7);
+  const topZ = smoothSlope((z - 1) / 7) / 7;
+  const ridge = T.RIDGE * Math.exp(-((a / T.RIDGE_WIDE) ** 2));
+  const ridgeX = ((-2 * a) / (T.RIDGE_WIDE * T.RIDGE_WIDE)) * ridge;
+  const h = T.LEDGE_TILT * z + (1 - r) * steps + r * even * z + (ridge - T.GULLY * g) * top
+    + T.HOME_RISE * softplus(a - T.HOME_RISE_FROM, BEND);
+  const hx = s * ((1 - r) * stepsX + rx * (even * z - steps) + (ridgeX - T.GULLY * gx) * top + T.HOME_RISE * logistic(a - T.HOME_RISE_FROM, BEND));
+  const hz = T.LEDGE_TILT + (1 - r) * stepsZ + r * even + (ridge - T.GULLY * g) * topZ;
+  return [h, hx, hz];
 }
 
 const RAMP = 0.2;
 
 export function makeTerrain(kind: TerrainKind): Terrain {
-  if (kind === 'hill') return { kind, height: hill, grade: hillGrade };
-  if (kind === 'ramp') return { kind, height: (x) => RAMP * (x + FIELD_X), grade: () => [RAMP, 0] };
+  if (kind === 'hill') {
+    return { kind, height: (x, z) => mountain(x, z)[0], grade: (x, z) => { const m = mountain(x, z); return [m[1], m[2]]; } };
+  }
+  if (kind === 'ramp') return { kind, height: (x) => RAMP * (x + T.FIELD_X), grade: () => [RAMP, 0] };
   return { kind, height: () => 0, grade: () => [0, 0] };
 }

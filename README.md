@@ -4,7 +4,7 @@ A strategy game about two made-up countries fighting over a border on a mountain
 
 There is one playable thing: a prototype of a single match, three minutes against the computer, with a mouse or with fingers.
 
-Every merge to `master` puts it on https://cyanidesayonara.github.io/hill-to-die-on/, once GitHub Pages is turned on for this repo.
+Every merge to `master` puts it on https://cyanidesayonara.github.io/hill-to-die-on/.
 
 ## Run it
 
@@ -14,7 +14,7 @@ Needs Node 22.18 or newer.
 npm install
 npm run dev       play it while working on it
 npm run build     one file, dist/index.html, that opens without a server
-npm test          whole matches played by scripts, about 25 seconds
+npm test          whole matches played by scripts, about 35 seconds
 npm run balance   who beats whom over many matches
 ```
 
