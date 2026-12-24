@@ -1,13 +1,20 @@
 import * as T from './tuning.ts';
+import * as V from './valley.ts';
 
 /**
- * hill: the map. The same on both sides, so neither country has the better
+ * hill: the first map. The same on both sides, so neither country has the better
  *       half and both have to push somebody uphill sooner or later.
+ * valley: the second map, see valley.ts.
  * flat, ramp: only for tests. The ramp climbs toward side 1's home.
  */
-export type TerrainKind = 'hill' | 'flat' | 'ramp';
+export type TerrainKind = 'hill' | 'valley' | 'flat' | 'ramp';
 export interface Terrain {
   kind: TerrainKind;
+  /** Half the width, and bottom to top, in whole meters. */
+  half: number;
+  depth: number;
+  /** How long a match on it lasts. */
+  seconds: number;
   height(x: number, z: number): number;
   /** Uphill direction times steepness. */
   grade(x: number, z: number): [number, number];
@@ -69,9 +76,11 @@ function mountain(x: number, z: number): [number, number, number] {
 const RAMP = 0.2;
 
 export function makeTerrain(kind: TerrainKind): Terrain {
+  const size = { half: T.FIELD_X, depth: T.FIELD_Z, seconds: T.MATCH_SECONDS };
+  if (kind === 'valley') return { kind, half: V.HALF, depth: V.DEPTH, seconds: T.VALLEY_SECONDS, height: V.height, grade: V.grade };
   if (kind === 'hill') {
-    return { kind, height: (x, z) => mountain(x, z)[0], grade: (x, z) => { const m = mountain(x, z); return [m[1], m[2]]; } };
+    return { kind, ...size, height: (x, z) => mountain(x, z)[0], grade: (x, z) => { const m = mountain(x, z); return [m[1], m[2]]; } };
   }
-  if (kind === 'ramp') return { kind, height: (x) => RAMP * (x + T.FIELD_X), grade: () => [RAMP, 0] };
-  return { kind, height: () => 0, grade: () => [0, 0] };
+  if (kind === 'ramp') return { kind, ...size, height: (x) => RAMP * (x + T.FIELD_X), grade: () => [RAMP, 0] };
+  return { kind, ...size, height: () => 0, grade: () => [0, 0] };
 }

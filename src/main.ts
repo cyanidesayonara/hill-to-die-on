@@ -1,6 +1,8 @@
 import { Match } from './sim/match.ts';
-import { GENERALS } from './sim/generals.ts';
+import { campaign } from './sim/campaign.ts';
+import { generals } from './sim/generals.ts';
 import { plan, type Player } from './sim/players.ts';
+import type { TerrainKind } from './sim/terrain.ts';
 import { STEP } from './sim/tuning.ts';
 import { Controls } from './view/controls.ts';
 import { Crowd } from './view/crowd.ts';
@@ -8,16 +10,19 @@ import { Extras } from './view/extras.ts';
 import { Ground } from './view/ground.ts';
 import { hideCard, Hud, showEnd, showIntro } from './view/hud.ts';
 import { COUNTRY } from './view/look.ts';
+import { Minimap } from './view/minimap.ts';
 import { News } from './view/news.ts';
 import { Sound } from './view/sound.ts';
 import { Stage, TOUCH } from './view/stage.ts';
+import { Village } from './view/village.ts';
 
 /**
  * Settings for tests, given in the address:
  * ?seed=7   play a known match
  * ?watch    a script plays the left side
  * ?size=30  more fighters in a squad
- * ?general=3  start against the third general of four
+ * ?general=3  start against the third general
+ * ?map=valley  start on the second map
  */
 const ask = new URLSearchParams(location.search);
 const watch = ask.has('watch');
@@ -28,25 +33,29 @@ let seed = Number(ask.get('seed')) || (Date.now() % 1_000_000) + 1;
 const LONGEST_FRAME = 0.1;
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
+const mapCanvas = document.getElementById('map') as HTMLCanvasElement;
 const sound = new Sound();
 let stage: Stage | null = null;
 
 type Phase = 'intro' | 'playing' | 'ended';
 interface Game {
   match: Match; crowd: Crowd; ground: Ground; extras: Extras; controls: Controls; hud: Hud; news: News;
+  village: Village | null; minimap: Minimap | null;
   left: Player | null; right: Player; phase: Phase; owed: number; endAt: number; stop: AbortController;
 }
 let game: Game;
 let paused = false;
 /** Which general the other side has sent. Beat him and the next one comes,
  *  lose to him twice and the one before is back. */
-let general = Math.min(GENERALS.length, Math.max(1, Math.round(Number(ask.get('general')) || 1))) - 1;
+let map: TerrainKind = ask.get('map') === 'valley' ? 'valley' : 'hill';
+let general = Math.min(generals(map).length, Math.max(1, Math.round(Number(ask.get('general')) || 1))) - 1;
 let losses = 0;
 let time = 0;
 
 function build(): Game {
-  const match = new Match({ seed, squadSize: size });
+  const match = new Match({ seed, squadSize: size, terrain: map });
   if (!stage) stage = new Stage(canvas, match.terrain);
+  stage.show(match.terrain);
   // A new match starts on a clean hill. Lights stay, everything else goes.
   for (const o of [...stage.scene.children]) {
     if ('isLight' in o || o === stage.scene.children.find((c) => c.type === 'Object3D')) continue;
@@ -62,13 +71,16 @@ function build(): Game {
   const ground = new Ground(stage.scene, match);
   const extras = new Extras(stage.scene, match);
   const controls = new Controls(match, stage, crowd, document.getElementById('box')!, stop.signal);
-  const hud = new Hud(match, controls);
+  const hud = new Hud(match, controls, stage);
+  const { supply } = match;
+  const village = supply && new Village(stage.scene, match, supply);
+  const minimap = supply && new Minimap(match, supply, stage, controls, mapCanvas, stop.signal);
   controls.onOrder = () => sound.click();
   controls.onPause = () => { if (game.phase === 'playing') paused = !paused; };
   controls.onMute = () => sound.mute(!sound.muted);
   return {
-    match, crowd, ground, extras, controls, hud, news: new News(match),
-    left: watch ? plan() : null, right: GENERALS[general]!(),
+    village, minimap, match, crowd, ground, extras, controls, hud, news: new News(match),
+    left: watch ? (supply ? campaign() : plan()) : null, right: generals(map)[general]!(),
     phase: 'intro', owed: 0, endAt: 0, stop,
   };
 }
@@ -84,15 +96,19 @@ function begin(): void {
 }
 
 /** What the next general is known for. The first one is only seen again. */
-const KNOWN_FOR = ['', 'who has read half the manual', 'who has read the whole manual and never looks up from it', 'who wrote the manual'];
+const KNOWN_FOR = {
+  hill: ['', 'who has read half the manual', 'who has read the whole manual and never looks up from it', 'who wrote the manual'],
+  valley: ['', 'who owns a hammer', 'who takes milk in his tea and will not go without it'],
+};
 
 function replaceGeneral(): string {
   const them = COUNTRY[1];
   const won = game.match.winner === 0;
   losses = won ? 0 : losses + 1;
-  if (won && general < GENERALS.length - 1) {
+  const count = generals(map).length;
+  if (won && general < count - 1) {
     general++;
-    return `${them} has replaced its general with one ${KNOWN_FOR[general]}. General ${general + 1} of ${GENERALS.length}.`;
+    return `${them} has replaced its general with one ${KNOWN_FOR[map === 'valley' ? 'valley' : 'hill'][general]}. General ${general + 1} of ${count}.`;
   }
   if (won) return `${them} has no better general. This one has asked for a bigger chair.`;
   if (losses >= 2 && general > 0) {
@@ -104,10 +120,15 @@ function replaceGeneral(): string {
     : `The ${them} general is staying. He says it was the chair.`;
 }
 
-function again(): void {
+/** A new match with new dice. */
+function renew(): void {
   game.stop.abort();
   seed = (seed * 31 + 17) % 1_000_003;
   game = build();
+}
+
+function again(): void {
+  renew();
   begin();
 }
 
@@ -132,8 +153,11 @@ function draw(dt: number): void {
   game.crowd.update(dt, time, game.phase === 'playing' ? game.owed / STEP : 1);
   game.ground.update(dt, time);
   game.extras.update(dt, time);
+  game.village?.update(dt, time);
+  mapCanvas.classList.toggle('on', game.phase === 'playing' && game.minimap !== null);
+  if (game.phase === 'playing') game.minimap?.update(stage!, game.controls.selected);
   game.hud.update(stage!, game.phase === 'playing', paused);
-  if (game.endAt && time > game.endAt) { game.endAt = 0; showEnd(game.match, replaceGeneral(), again); }
+  if (game.endAt && time > game.endAt) { game.endAt = 0; showEnd(game.match, replaceGeneral(), again, () => { renew(); intro(); }); }
   stage!.renderer.render(stage!.scene, stage!.camera);
 }
 
@@ -168,8 +192,21 @@ function frame(now: number): void {
   }
 }
 
+/** The first page. Another map on it starts the generals over. */
+function intro(): void {
+  showIntro(TOUCH, map, (to) => {
+    if (to === map) return;
+    map = to;
+    general = 0;
+    losses = 0;
+    game.stop.abort();
+    game = build();
+    intro();
+  }, begin);
+}
+
 game = build();
-showIntro(TOUCH, begin);
+intro();
 requestAnimationFrame(frame);
 
 /** For the picture and timing tools: take the clock and move it by hand. */
@@ -183,7 +220,7 @@ Object.assign(window, {
       for (let i = 0; i < Math.round(seconds / STEP) && game.phase === 'playing'; i++) {
         step();
         // Poses ease from frame to frame, so they need every one of them.
-        if (i % 2 === 1) { time += STEP * 2; game.crowd.update(STEP * 2, time, 1); game.ground.update(STEP * 2, time); game.extras.update(STEP * 2, time); }
+        if (i % 2 === 1) { time += STEP * 2; game.crowd.update(STEP * 2, time, 1); game.ground.update(STEP * 2, time); game.extras.update(STEP * 2, time); game.village?.update(STEP * 2, time); }
       }
     },
     draw,

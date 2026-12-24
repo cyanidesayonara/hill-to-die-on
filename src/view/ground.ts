@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Match } from '../sim/match.ts';
 import { makeRng } from '../sim/rng.ts';
-import { FIELD_X, FIELD_Z, POSTS } from '../sim/tuning.ts';
+import { blocked, toRoad } from '../sim/valley.ts';
 import { COAT } from './look.ts';
 
-const POST_COUNT = 11;
-const TAPE_STEPS = 60;
+/** Meters between two posts, and between two corners of the tape. */
+const POST_GAP = 2.8;
+const TAPE_GAP = 0.47;
 /** Meters between the corners of the ground. A rock face is 2.8 m wide. */
 const FINE = 0.6;
 /** Meters a corner of bare rock sticks out. More, and boots sink into it. */
@@ -34,17 +35,24 @@ function patch(x: number, z: number): number {
 }
 
 export class Ground {
-  private readonly border = { value: new Float32Array(POSTS) };
+  private readonly border: { value: Float32Array };
+  private readonly postCount: number;
+  private readonly tapeSteps: number;
   private readonly posts: THREE.InstancedMesh;
   private readonly tape: THREE.Mesh;
   private readonly tapePoints: THREE.BufferAttribute;
-  private readonly postX = new Float64Array(POST_COUNT);
-  private readonly postSpeed = new Float64Array(POST_COUNT);
+  private readonly postX = new Float64Array(99);
+  private readonly postSpeed = new Float64Array(99);
   private readonly dummy = new THREE.Object3D();
   private readonly match: Match;
 
   constructor(scene: THREE.Scene, match: Match) {
     this.match = match;
+    const { depth } = match.terrain;
+    this.border = { value: new Float32Array(depth + 1) };
+    this.postCount = Math.round(depth / POST_GAP) + 1;
+    this.tapeSteps = Math.round(depth / TAPE_GAP);
+    const { postCount: POST_COUNT, tapeSteps: TAPE_STEPS } = this;
     scene.add(this.makeHill());
     this.makeEdges(scene);
 
@@ -66,7 +74,7 @@ export class Ground {
     const uv: number[] = [];
     const index: number[] = [];
     for (let i = 0; i <= TAPE_STEPS; i++) {
-      uv.push((i / TAPE_STEPS) * 26, 0, (i / TAPE_STEPS) * 26, 1);
+      uv.push(i * 0.43, 0, i * 0.43, 1);
       if (i < TAPE_STEPS) { const a = i * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -78,9 +86,11 @@ export class Ground {
 
   private makeHill(): THREE.Mesh {
     const { terrain } = this.match;
+    const { half: FIELD_X, depth: FIELD_Z } = terrain;
+    const valley = terrain.kind === 'valley';
     // Fine where people stand, coarse where nobody does.
-    const xs = lines([[-74, 2], [-FIELD_X - 2, FINE], [FIELD_X + 2, 2], [74, 2]]);
-    const zs = lines([[-14, 1.5], [-2, FINE], [FIELD_Z + 2, 1.2], [78, 1]]);
+    const xs = lines([[-FIELD_X - 54, 2], [-FIELD_X - 2, FINE], [FIELD_X + 2, 2], [FIELD_X + 54, 2]]);
+    const zs = lines([[-14, 1.5], [-2, FINE], [FIELD_Z + 2, 1.2], [FIELD_Z + 50, 1]]);
     const nx = xs.length - 1;
     const nz = zs.length - 1;
     const pos: number[] = [];
@@ -93,6 +103,7 @@ export class Ground {
     const snow = new THREE.Color(0xf4f6f6);
     const rock = new THREE.Color(0x8d8b8a);
     const turf = new THREE.Color(0xa9b27c);
+    const road = new THREE.Color(0xe6d6b2);
     const c = new THREE.Color();
     for (let j = 0; j <= nz; j++) {
       for (let i = 0; i <= nx; i++) {
@@ -117,11 +128,14 @@ export class Ground {
         // ledges. That is how you see from above where a squad can stand.
         const [gx, gz] = terrain.grade(x, z);
         const steep = Math.hypot(gx, gz);
-        const bare = THREE.MathUtils.smoothstep(steep + p * 0.12, 0.35, 0.7);
+        const wall = valley && blocked(x, z);
+        const bare = wall ? 1 : THREE.MathUtils.smoothstep(steep + p * 0.12, valley ? 0.5 : 0.35, valley ? 0.85 : 0.7);
         const outside = above + beside + below > 0.5;
         stone.push(outside ? THREE.MathUtils.clamp(Math.max(bare, above / 2), 0, 1) : bare);
-        pos.push(x, y + rough * (above > 1 ? 1.1 : outside ? 0.3 : ROUGH * bare), -z);
+        pos.push(x, y + rough * (above > 1 ? 1.1 : outside ? 0.3 : wall ? 0.7 : ROUGH * bare), -z);
         c.lerp(turf, (1 - bare) * 0.45);
+        if (wall) c.lerp(snow, THREE.MathUtils.clamp((y - z * 0.07) / 3.2 - 1.2 + rough * 0.5 + p * 0.5, 0, 1));
+        else if (valley) c.lerp(road, 1 - THREE.MathUtils.smoothstep(toRoad(x, z), 0.8, 1.7));
         if (above > 0) c.lerp(rock, Math.min(1, above / 3));
         const white = above / 16 + beside / 26 + p * 0.4 - 0.15;
         if (above + beside > 0.5) c.lerp(snow, THREE.MathUtils.clamp(white * 2.4, 0, 1));
@@ -154,7 +168,7 @@ export class Ground {
         .replace('#include <common>', `#include <common>
           varying vec3 vSpot;
           varying float vStone;
-          uniform float uBorder[${POSTS}];
+          uniform float uBorder[${FIELD_Z + 1}];
           uniform vec3 uLeft;
           uniform vec3 uRight;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -193,6 +207,7 @@ export class Ground {
    *  beside it, a snowdrift below to catch whoever comes rolling. */
   private makeEdges(scene: THREE.Scene): void {
     const { terrain } = this.match;
+    const { half: FIELD_X, depth: FIELD_Z } = terrain;
     const rng = makeRng(11);
     const rocks: THREE.Matrix4[] = [];
     const drifts: THREE.Matrix4[] = [];
@@ -216,11 +231,21 @@ export class Ground {
         put(rocks, side * (FIELD_X + 0.3 + rng() * 0.3), z, s, s * 0.8, s);
       }
     }
-    for (let i = 0; i < 90; i++) {
-      const x = (rng() - 0.5) * 120;
+    for (let i = 0; i < FIELD_X * 4.5; i++) {
+      const x = (rng() - 0.5) * FIELD_X * 6;
       const z = FIELD_Z + 3 + rng() * 9;
       const s = 0.4 + rng() * 1.1;
       put(rocks, x, z, s, s, s);
+    }
+    // Boulders at the foot of the rock, so that it does not end like a wall.
+    if (terrain.kind === 'valley') {
+      for (let z = 1; z < FIELD_Z; z += 1.7) {
+        for (let x = -FIELD_X; x < FIELD_X; x += 1.7) {
+          if (!blocked(x, z) || (blocked(x + 1.7, z) && blocked(x - 1.7, z) && blocked(x, z + 1.7) && blocked(x, z - 1.7))) continue;
+          const s = 0.5 + rng() * 0.7;
+          put(rocks, x, z, s, s * 0.8, s);
+        }
+      }
     }
     const add = (list: THREE.Matrix4[], color: number, flat: boolean, detail: number) => {
       const m = new THREE.InstancedMesh(
@@ -236,7 +261,8 @@ export class Ground {
   }
 
   update(dt: number, time: number): void {
-    const { match } = this;
+    const { match, postCount: POST_COUNT, tapeSteps: TAPE_STEPS } = this;
+    const FIELD_Z = match.terrain.depth;
     this.border.value.set(match.border);
     const d = this.dummy;
     for (let i = 0; i < POST_COUNT; i++) {

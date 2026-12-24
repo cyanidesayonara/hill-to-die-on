@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Match, Side } from '../sim/match.ts';
-import { FIELD_X } from '../sim/tuning.ts';
+import { CAMP } from '../sim/valley.ts';
 import { paint } from './ground.ts';
 import { COAT, COAT_LIGHT, HAT, SKIN } from './look.ts';
 
@@ -19,19 +19,25 @@ export class Extras {
   private readonly lens = new THREE.Group();
   private aim = { x: 0, z: 14 };
   private last = 0;
+  /** How far up the generals sit. */
+  private chairZ = 11;
 
   constructor(scene: THREE.Scene, match: Match) {
     this.match = match;
+    const valley = match.terrain.kind === 'valley';
+    if (valley) this.chairZ = CAMP.z + 7;
     for (const side of [0, 1] as const) {
       const g = this.general(side);
-      const x = (side === 0 ? -1 : 1) * (FIELD_X + 2.4);
-      g.position.set(x, match.terrain.height(x, 11), -11);
+      const x = (side === 0 ? -1 : 1) * (match.terrain.half + (valley ? -1 : 2.4));
+      g.position.set(x, match.terrain.height(x, this.chairZ), -this.chairZ);
       g.rotation.y = side === 0 ? Math.PI / 2 - 0.75 : -Math.PI / 2 + 0.75;
       this.generals.push(g);
       scene.add(g);
     }
     this.makeCrew();
-    this.crew.position.set(3.2, match.terrain.height(3.2, -1.9), 1.9);
+    // In the valley television has climbed the rock beside the middle pass.
+    const [cx, cz] = valley ? [5, 34] : [3.2, -1.9];
+    this.crew.position.set(cx, match.terrain.height(cx, cz), -cz);
     scene.add(this.crew);
   }
 
@@ -127,7 +133,7 @@ export class Extras {
       const mood = this.mood[side]!;
       const x = g.position.x;
       // Winning, he bounces in his chair. Losing, he shouts harder.
-      g.position.y = this.match.terrain.height(x, 11) + Math.max(0, mood) * Math.abs(Math.sin(time * 7)) * 0.3;
+      g.position.y = this.match.terrain.height(x, this.chairZ) + Math.max(0, mood) * Math.abs(Math.sin(time * 7)) * 0.3;
       this.arms[side]!.rotation.x = -0.25 + Math.sin(time * (3 + Math.max(0, -mood) * 9) + side) * (0.12 + Math.max(0, -mood) * 0.3);
     });
     const p = this.crew.position;

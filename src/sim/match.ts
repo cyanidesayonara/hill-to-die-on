@@ -1,6 +1,8 @@
 import { makeRng, type Rng } from './rng.ts';
 import { makeTerrain, type Terrain, type TerrainKind } from './terrain.ts';
+import { Supply, type Hut } from './supply.ts';
 import * as T from './tuning.ts';
+import { blocked, footing, toward } from './valley.ts';
 
 /** Side 0 is at home on the left and shoves to the right. Side 1 mirrors it. */
 export type Side = 0 | 1;
@@ -96,6 +98,10 @@ export type MatchEvent =
   | { kind: 'throw'; id: number; side: Side; x: number; z: number }
   | { kind: 'lob'; side: Side; squad: number; x: number; z: number }
   | { kind: 'crash'; x: number; z: number; hit: number }
+  /** A hut went up, or came down. side is whose it is. */
+  | { kind: 'hut'; side: Side; up: boolean; x: number; z: number }
+  /** Tea arrived at a hut, or was left on the road. */
+  | { kind: 'tea' | 'spill'; side: Side; x: number; z: number }
   | { kind: 'end' };
 
 export interface Cost {
@@ -136,13 +142,15 @@ export class Match {
   readonly fighters: Fighter[] = [];
   readonly squads: [Squad[], Squad[]] = [[], []];
   /** Where the border crosses each meter of the slope. Starts at 0. */
-  readonly border = new Float64Array(T.POSTS);
+  readonly border: Float64Array;
   readonly cost: [Cost, Cost] = [newCost(), newCost()];
   time = 0;
   over = false;
   /** Cleared at the start of every step. */
   events: MatchEvent[] = [];
   stones: Stone[] = [];
+  /** Huts and porters, on the map that has them. */
+  readonly supply: Supply | null;
 
   private readonly rng: Rng;
   private readonly orders: [Side, Command][] = [];
@@ -161,13 +169,20 @@ export class Match {
   private readonly hurtX: Float64Array;
   private readonly hurtZ: Float64Array;
   private readonly spoiled: Uint8Array;
-  private readonly pull = new Float64Array(T.POSTS);
-  private readonly old = new Float64Array(T.POSTS);
+  private readonly pull: Float64Array;
+  private readonly old: Float64Array;
   private readonly across: number[];
   private readonly radius: Float64Array;
   private readonly widest: number;
   private readonly wasUp: [number[], number[]] = [[], []];
   private clashed = false;
+  /** Where everyone is walking to right now, if the straight way is rock. */
+  private readonly via: ({ x: number; z: number } | null)[];
+  private readonly squadVia: [({ x: number; z: number } | null)[], ({ x: number; z: number } | null)[]] = [[], []];
+  private steps = 0;
+  /** Where each squad rests this step, and what share of a proper rest it is. */
+  private readonly tables: ['camp' | Hut | null, 'camp' | Hut | null][] = [];
+  private readonly rest: [number[], number[]] = [[], []];
   /** When each squad heaves. Drawn from the seed, so that neither side
    *  always heaves first. */
   private readonly beat: [number[], number[]] = [[], []];
@@ -175,15 +190,17 @@ export class Match {
   constructor(options: MatchOptions) {
     this.rng = makeRng(options.seed);
     this.terrain = makeTerrain(options.terrain ?? 'hill');
-    this.seconds = options.seconds ?? T.MATCH_SECONDS;
+    this.seconds = options.seconds ?? this.terrain.seconds;
+    this.border = new Float64Array(this.terrain.depth + 1);
+    this.pull = new Float64Array(this.border.length);
+    this.old = new Float64Array(this.border.length);
     const squads = options.squads ?? T.RACK.length;
     for (const side of [0, 1] as const) {
       const home = side === 0 ? -1 : 1;
       for (let q = 0; q < squads; q++) {
         const arm = options.arms?.[side][q] ?? T.RACK[q % T.RACK.length]!;
         const size = options.squadSize ?? T.BUILD[arm].size;
-        const z = this.stretch(q, squads);
-        const x = home * (q < T.SQUADS ? T.START_X : T.REAR_X);
+        const [x, z] = this.start(home, q, squads);
         const squad: Squad = {
           side, id: q, arm, order: 'hold', x, z, fx: -home, fz: 0,
           files: Math.max(1, Math.ceil(size / 2)), target: null,
@@ -205,13 +222,18 @@ export class Match {
             arm, swing: -1, rest: this.rng() * T.ARMS[arm].every,
           };
           [f.x, f.z] = this.slot(squad, file, rank);
-          f.z = clamp(f.z, T.EDGE, T.FIELD_Z - T.EDGE);
+          f.z = clamp(f.z, T.EDGE, this.terrain.depth - T.EDGE);
           this.fighters.push(f);
         }
         this.wasUp[side].push(size);
+        this.squadVia[side].push(null);
+        this.rest[side].push(1);
+        if (side === 0) this.tables.push([null, null]);
         this.beat[side].push(this.rng());
       }
     }
+    this.via = this.fighters.map(() => null);
+    this.supply = this.terrain.kind === 'valley' ? new Supply(this) : null;
     this.ax = new Float64Array(this.fighters.length);
     this.az = new Float64Array(this.fighters.length);
     this.rolled = new Float64Array(this.fighters.length);
@@ -244,7 +266,7 @@ export class Match {
 
   /** Border position at any height on the slope. */
   borderAt(z: number): number {
-    const p = clamp(z, 0, T.FIELD_Z - 0.0001);
+    const p = clamp(z, 0, this.terrain.depth - 0.0001);
     const i = Math.floor(p);
     return this.border[i]! + (this.border[i + 1]! - this.border[i]!) * (p - i);
   }
@@ -314,11 +336,26 @@ export class Match {
   }
 
   private inField(x: number, z: number, fx: number, fz: number) {
-    return {
-      x: clamp(x, -T.FIELD_X + 1.5, T.FIELD_X - 1.5),
-      z: clamp(z, 1.5, T.FIELD_Z - 1.5),
-      fx, fz,
+    const at = {
+      x: clamp(x, -this.terrain.half + 1.5, this.terrain.half - 1.5),
+      z: clamp(z, 1.5, this.terrain.depth - 1.5),
     };
+    return { ...(this.supply ? footing(at.x, at.z) : at), fx, fz };
+  }
+
+  private start(home: number, q: number, squads: number): [number, number] {
+    const line = q < T.SQUADS;
+    if (this.terrain.kind !== 'valley') return [home * (line ? T.START_X : T.REAR_X), this.stretch(q, squads)];
+    const { foot, rear, gap } = T.VALLEY_START;
+    return line ? [home * foot, this.terrain.depth / 2 + (q - 1.5) * gap] : [home * rear, this.terrain.depth / 2 + (q % 2 ? 1 : -1) * 5];
+  }
+
+  /** One step from here to there, along the rock if there is rock. */
+  private slide(x: number, z: number, nx: number, nz: number): [number, number] {
+    if (!this.supply || !blocked(nx, nz)) return [nx, nz];
+    if (!blocked(nx, z)) return [nx, z];
+    if (!blocked(x, nz)) return [x, nz];
+    return [x, z];
   }
 
   /** Puts the anchor where the squad really stands. */
@@ -363,12 +400,14 @@ export class Match {
     this.events = [];
     if (this.over) return;
     const dt = T.STEP;
+    this.steps++;
     this.time += dt;
     for (const [side, c] of this.orders) this.obey(side, c);
     this.orders.length = 0;
     this.updateSquads();
     this.updateForces(dt);
     this.updateArms(dt);
+    this.supply?.step(dt);
     this.updateBorder(dt);
     if (this.time >= this.seconds) {
       this.over = true;
@@ -395,13 +434,16 @@ export class Match {
           // Everyone is down the hill. They gather at home.
           s.order = 'hold';
           s.target = null;
-          s.x = home * T.RALLY_X;
-          s.z = this.stretch(s.id, this.squads[side].length);
+          if (!this.supply) {
+            s.x = home * T.RALLY_X;
+            s.z = this.stretch(s.id, this.squads[side].length);
+          } else if (this.wasUp[side][s.id] !== 0) Object.assign(s, this.supply.base(side, s.x, s.z));
           s.mx = s.x; s.mz = s.z;
           this.wasUp[side][s.id] = 0;
           continue;
         }
         s.mx /= s.up; s.mz /= s.up; s.stamina /= s.up;
+        if (this.supply) this.lookAhead(this.supply, s);
       }
       // Only now, because squads make room for where the others stand.
       for (const s of this.squads[side]) {
@@ -415,10 +457,24 @@ export class Match {
     }
   }
 
+  /** The way round for a squad, and whether it can rest where it is. */
+  private lookAhead(supply: Supply, s: Squad): void {
+    const table = supply.table(s);
+    this.tables[s.id]![s.side] = table;
+    this.rest[s.side][s.id] = table ? T.TEA_REST : T.REST_POOR;
+    if (this.steps % T.LOOK_EVERY !== 1 && s.target) return;
+    this.squadVia[s.side][s.id] = s.target ? this.around(s.mx, s.mz, s.target.x, s.target.z) : null;
+  }
+
+  private around(x: number, z: number, tx: number, tz: number): { x: number; z: number } | null {
+    const p = toward(x, z, tx, tz);
+    return p.x === tx && p.z === tz ? null : p;
+  }
+
   /** The height on the slope that a squad calls its own. */
   private stretch(id: number, squads: number): number {
     const n = Math.min(squads, T.SQUADS);
-    return T.FIELD_Z * (((id < n ? id : 1 + ((id - n) % 2)) + 0.5) / n) * 0.86 + 2.4;
+    return this.terrain.depth * (((id < n ? id : 1 + ((id - n) % 2)) + 0.5) / n) * 0.86 + 2.4;
   }
 
   /** Turns the whole squad toward a direction, no faster than people can. */
@@ -453,8 +509,8 @@ export class Match {
       aside += way * (T.ROOM - d) * T.ROOM_PULL;
     }
     aside = clamp(aside, -T.ROOM_MOST, T.ROOM_MOST);
-    s.x = clamp(s.x + s.fz * aside, -T.FIELD_X + 1.5, T.FIELD_X - 1.5);
-    s.z = clamp(s.z - s.fx * aside, 1.5, T.FIELD_Z - 1.5);
+    s.x = clamp(s.x + s.fz * aside, -this.terrain.half + 1.5, this.terrain.half - 1.5);
+    s.z = clamp(s.z - s.fx * aside, 1.5, this.terrain.depth - 1.5);
   }
 
   private moveAnchor(s: Squad): void {
@@ -465,10 +521,11 @@ export class Match {
     const cz = s.mz + s.fz * depth;
 
     if (s.target) {
-      const dx = s.target.x - cx;
-      const dz = s.target.z - cz;
-      const d = len(dx, dz);
-      if (d < 0.4) {
+      const via = this.squadVia[s.side][s.id];
+      const dx = (via ?? s.target).x - cx;
+      const dz = (via ?? s.target).z - cz;
+      const d = len(dx, dz) || 0.001;
+      if (d < 0.4 && !via) {
         s.x = s.target.x; s.z = s.target.z;
         s.fx = s.target.fx; s.fz = s.target.fz;
         s.target = null;
@@ -486,8 +543,8 @@ export class Match {
     }
     if (s.order === 'push') {
       const ahead = speed > 1 && !s.contact ? 2.4 : 0.9;
-      s.x = clamp(cx + s.fx * ahead, -T.FIELD_X + 1.5, T.FIELD_X - 1.5);
-      s.z = clamp(cz + s.fz * ahead, 1.5, T.FIELD_Z - 1.5);
+      s.x = clamp(cx + s.fx * ahead, -this.terrain.half + 1.5, this.terrain.half - 1.5);
+      s.z = clamp(cz + s.fz * ahead, 1.5, this.terrain.depth - 1.5);
       this.makeRoom(s);
       return;
     }
@@ -636,10 +693,15 @@ export class Match {
       else this.fallen(f, ax[i]! / f.mass, az[i]! / f.mass, gx, gz, dt);
     }
     for (const f of men) {
+      if (this.supply && blocked(f.x + f.vx * dt, f.z + f.vz * dt)) {
+        const [x, z] = this.slide(f.x, f.z, f.x + f.vx * dt, f.z + f.vz * dt);
+        if (x === f.x) f.vx = 0;
+        if (z === f.z) f.vz = 0;
+      }
       f.x += f.vx * dt;
       f.z += f.vz * dt;
-      const lx = T.FIELD_X - T.EDGE;
-      const hz = T.FIELD_Z - T.EDGE;
+      const lx = this.terrain.half - T.EDGE;
+      const hz = this.terrain.depth - T.EDGE;
       if (f.x < -lx) { f.x = -lx; f.vx = Math.max(0, f.vx); }
       if (f.x > lx) { f.x = lx; f.vx = Math.min(0, f.vx); }
       if (f.z < T.EDGE) { f.z = T.EDGE; f.vz = Math.max(0, f.vz); }
@@ -654,6 +716,13 @@ export class Match {
     if (met) this.bowled[rider.id]! += closing * T.THROWN_OFF * (o.arm === 'pole' ? T.THROWN_OFF_POLE : 1);
   }
 
+  /** Where to go for a place that may be on the other side of a rock. */
+  private lost(f: Fighter, x: number, z: number): [number, number] {
+    if (this.steps % T.LOOK_EVERY === 1) this.via[f.id] = len(x - f.x, z - f.z) > 2.5 ? this.around(f.x, f.z, x, z) : null;
+    const via = this.via[f.id];
+    return via ? [via.x, via.z] : [x, z];
+  }
+
   /** One standing fighter. (cx, cz) is what everyone else does to them. */
   private stand(
     f: Fighter, cx: number, cz: number, gx: number, gz: number,
@@ -663,7 +732,8 @@ export class Match {
     const order = s.order;
 
     // Where the legs want to go.
-    const [sx, sz] = this.slot(s, f.file, f.rank);
+    let [sx, sz] = this.slot(s, f.file, f.rank);
+    if (this.supply) [sx, sz] = this.lost(f, sx, sz);
     let wx = (sx - f.x) * 2.2;
     let wz = (sz - f.z) * 2.2;
     let top: number = T.SPEED[order] * T.BUILD[f.arm].speed;
@@ -738,7 +808,10 @@ export class Match {
     const climbing = Math.max(0, f.vx * gx + f.vz * gz);
     f.effort += (clamp(work, 0, 1.3) - f.effort) * Math.min(1, dt * 6);
     if (f.effort < T.REST_BELOW && climbing < 0.15) {
-      f.stamina += T.REST * (1 - f.effort / T.REST_BELOW) * dt;
+      const gain = T.REST * (1 - f.effort / T.REST_BELOW) * dt * this.rest[f.side][f.squad]!;
+      // Nobody drinks who is not tired.
+      if (this.supply) this.supply.drink(this.tables[f.squad]![f.side], Math.min(1 - f.stamina, gain));
+      f.stamina += gain;
     }
     f.stamina -= f.effort * f.effort * T.TIRE_WORK * (order === 'brace' ? T.BRACE_TIRE : 1) * dt;
     f.stamina -= climbing * T.TIRE_CLIMB * dt;
@@ -831,8 +904,12 @@ export class Match {
   private walkBack(f: Fighter, cx: number, cz: number, gx: number, gz: number, dt: number): void {
     const s = this.squads[f.side][f.squad]!;
     const back = Math.ceil(Math.max(1, s.up) / s.files) * T.BUILD[s.arm].space + 0.4;
-    const dx = clamp(s.x - s.fx * back, -T.FIELD_X + 1, T.FIELD_X - 1) - f.x;
-    const dz = clamp(s.z - s.fz * back, 1, T.FIELD_Z - 1) - f.z;
+    let tx = clamp(s.x - s.fx * back, -this.terrain.half + 1, this.terrain.half - 1);
+    let tz = clamp(s.z - s.fz * back, 1, this.terrain.depth - 1);
+    const left = len(tx - f.x, tz - f.z);
+    if (this.supply) [tx, tz] = this.lost(f, tx, tz);
+    const dx = tx - f.x;
+    const dz = tz - f.z;
     const d = len(dx, dz) || 0.001;
     const climb = (dx * gx + dz * gz) / d;
     const speed = T.WALKBACK_SPEED * clamp(1 - T.CLIMB_SLOW * climb, 0.4, 1.2);
@@ -842,7 +919,7 @@ export class Match {
     const l = len(f.fx, f.fz) || 1;
     f.fx /= l; f.fz /= l;
     f.effort = 0.2;
-    if (d < 1.3 || f.since > T.WALKBACK_MAX_TIME) {
+    if (left < 1.3 || f.since > T.WALKBACK_MAX_TIME) {
       f.state = 'up';
       f.since = 0;
       f.balance = 1;
@@ -964,8 +1041,7 @@ export class Match {
     }
     if (d > 0.05) {
       const step = Math.min(d, T.DRAG_SPEED * dt);
-      machine.x += (dx / d) * step;
-      machine.z += (dz / d) * step;
+      [machine.x, machine.z] = this.slide(machine.x, machine.z, machine.x + (dx / d) * step, machine.z + (dz / d) * step);
     }
     if (d > T.SACK_HANDS || s.contact || s.order === 'go' || s.order === 'fallback') return;
     machine.load = Math.min(T.SACK_EVERY, machine.load + (dt * s.up) / T.BUILD.thrower.size);
@@ -1062,16 +1138,18 @@ export class Match {
   private updateBorder(dt: number): void {
     const b = this.border;
     const { pull, old } = this;
+    const most = this.terrain.half - T.POST_KEEP;
+    const reach = this.supply ? T.VALLEY_REACH : T.POST_REACH;
     pull.fill(0);
     old.set(b);
     for (const f of this.fighters) {
       if (f.state !== 'up') continue;
       const dir = f.side === 0 ? 1 : -1;
-      const from = Math.max(0, Math.ceil(f.z - T.POST_REACH));
-      const to = Math.min(b.length - 1, Math.floor(f.z + T.POST_REACH));
+      const from = Math.max(0, Math.ceil(f.z - reach));
+      const to = Math.min(b.length - 1, Math.floor(f.z + reach));
       for (let i = from; i <= to; i++) {
         const past = clamp((f.x - b[i]!) * dir + 0.4, 0, 1);
-        pull[i]! += dir * past * (1 - Math.abs(f.z - i) / (T.POST_REACH + 0.3));
+        pull[i]! += dir * past * (1 - Math.abs(f.z - i) / (reach + 0.3));
       }
     }
     for (let i = 0; i < b.length; i++) {
@@ -1079,7 +1157,17 @@ export class Match {
       const r = old[Math.min(b.length - 1, i + 1)]!;
       const v = clamp(pull[i]! * T.POST_RATE, -T.POST_MAX_SPEED, T.POST_MAX_SPEED);
       const tape = ((l + r) / 2 - old[i]!) * T.TAPE_PULL;
-      b[i] = clamp(old[i]! + (v + tape) * dt, -T.POST_LIMIT, T.POST_LIMIT);
+      b[i] = clamp(old[i]! + (v + tape) * dt, -most, most);
+    }
+    // The line goes round a hut on the far side, whoever stands there.
+    for (const h of this.supply?.huts ?? []) {
+      if (h.owner === null) continue;
+      const dir = h.owner === 0 ? 1 : -1;
+      const beyond = h.site.x + dir * T.HUT_BEYOND;
+      for (let i = h.site.z - T.HUT_POSTS; i <= h.site.z + T.HUT_POSTS; i++) {
+        const short = (beyond - old[i]!) * dir;
+        if ((beyond - b[i]!) * dir > 0) b[i] = short > 0 ? old[i]! + dir * Math.min(short, T.POST_MAX_SPEED * dt) : beyond;
+      }
     }
   }
 }

@@ -42,6 +42,19 @@ export const LINES = {
     '{us} hat ministry insists there is no hat shortage.',
     'Hats on the hill now outnumber reasons for being on the hill.',
   ],
+  hut: [
+    '{us} ministry: it is not a hut. It is a roof that happens to have walls.',
+    '{us} has put up a temporary hut. The last temporary hut has a post office.',
+    '{us} general opens a hut. The ribbon was longer than the hut.',
+  ],
+  down: [
+    '{us} ministry: the hut was never there, and we demand it back.',
+    '{us} hut withdrawn for repairs. The repairs are being carried off by {them}.',
+  ],
+  spill: [
+    '{us} general learns that there is no tea. An emergency session begins.',
+    '{us} ministry of tea describes the tea on the road as forward deployed.',
+  ],
   quiet: [
     'Our border expert: it is a very nice pebble.',
     '{us} general promotes a pony. It outranks him in every photograph.',
@@ -59,6 +72,8 @@ export class News {
   private readonly used = new Map<string, number>();
   private nextAt = 2.5;
   private mark = 0;
+  /** The last thing worth a report that was not a fall. */
+  private story: [Topic, Side] | null = null;
   private falls: [number, number] = [0, 0];
   private hats: [number, number] = [0, 0];
 
@@ -67,6 +82,10 @@ export class News {
   /** A new line, or null to leave the old one up. */
   update(): string | null {
     const m = this.match;
+    for (const e of m.events) {
+      if (e.kind === 'hut') this.story = [e.up ? 'hut' : 'down', e.side];
+      else if (e.kind === 'spill') this.story ??= ['spill', e.side];
+    }
     if (m.time < this.nextAt || m.over) return null;
     this.nextAt = m.time + HOLD;
     const moved = m.gained - this.mark;
@@ -80,6 +99,9 @@ export class News {
       const winner: Side = moved > 0 ? 0 : 1;
       return Math.random() < 0.5 ? this.pick('gain', winner) : this.pick('loss', other(winner));
     }
+    const story = this.story;
+    this.story = null;
+    if (story) return this.pick(...story);
     if (lost[0] + lost[1] > 14) {
       this.hats = [m.cost[0].hats, m.cost[1].hats];
       return this.pick('hats', lost[0] >= lost[1] ? 0 : 1);
