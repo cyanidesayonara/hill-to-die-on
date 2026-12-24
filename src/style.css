@@ -33,7 +33,7 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
 .bar i { display: block; height: 100%; background: #f5f0e3; transform-origin: left; }
 .bar i.low { background: #ff6a4a; }
 
-#top { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 170px minmax(240px, 34vw) 170px; align-items: center; background: var(--paper); border: 1px solid var(--ink); pointer-events: none; }
+#top { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 170px minmax(240px, 34vw) 170px; align-items: center; background: var(--paper); border: 1px solid var(--ink); pointer-events: none; }
 .name { padding: 9px 14px; font-size: 17px; white-space: nowrap; }
 .name.right { text-align: right; }
 .name::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; background: var(--c); border-radius: var(--r); vertical-align: -1px; }
@@ -109,13 +109,13 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
 
 /* A phone on its side: everything smaller, so the hill gets the room. */
 @media (max-height: 520px) {
-  #top { top: 6px; grid-template-columns: 126px minmax(120px, 24vw) 126px; }
+  #top { top: calc(6px + env(safe-area-inset-top)); grid-template-columns: 126px minmax(120px, 24vw) 126px; }
   #meter { height: 26px; }
   #gain, .name { font-size: 13px; }
   .name { padding: 4px 8px; }
   .name::before { width: 9px; height: 9px; margin-right: 5px; }
   #clock { font-size: 15px; padding: 0 8px; }
-  #news { bottom: calc(60px + env(safe-area-inset-bottom)); left: max(8px, env(safe-area-inset-left)); font-size: 13px; }
+  #news { bottom: calc(60px + env(safe-area-inset-bottom)); left: max(8px, env(safe-area-inset-left)); max-width: calc(100vw - 16px); font-size: 12px; white-space: nowrap; }
   #news b { padding: 4px 7px; }
   #news span { padding: 4px 9px; }
   #bottom { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: calc(6px + env(safe-area-inset-bottom)); gap: 8px; }
@@ -137,7 +137,8 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
   #paper table { font-size: 13px; margin: 6px 0 10px; }
   #paper th, #paper td { padding: 3px 6px 3px 0; }
   .rack { font-size: 13px; gap: 4px 16px; }
-  #paper .go { font-size: 16px; padding: 9px 20px; }
+  /* Always in sight, however short the page around the game makes it. */
+  #paper .go { font-size: 16px; padding: 9px 20px; position: sticky; bottom: 0; display: block; margin-left: auto; }
 }
 
 /* Held upright there is no room for a hill this wide. */

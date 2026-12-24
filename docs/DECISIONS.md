@@ -6,7 +6,7 @@ To change a settled one, propose it. Do not argue it again in code.
 
 1. Two made-up countries, a border on a mountain, no guns, non-lethal, satirical.
 2. The shoving match is built first. Economy and everything else wait until it seems viable.
-3. The repo is private.
+3. The game goes on a public website, like Santtu's other games. The repo started out private.
 4. The name stays. A subtitle may make it more distinct.
 5. It is not only about shoving. There are melee weapons after the traditional Indian and Chinese ones, and different kinds of soldiers with different skills.
 
