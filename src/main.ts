@@ -68,7 +68,7 @@ function build(): Game {
   controls.onMute = () => sound.mute(!sound.muted);
   return {
     match, crowd, ground, extras, controls, hud, news: new News(match),
-    left: watch ? plan() : null, right: GENERALS[general]!(seed),
+    left: watch ? plan() : null, right: GENERALS[general]!(),
     phase: 'intro', owed: 0, endAt: 0, stop,
   };
 }
@@ -84,7 +84,7 @@ function begin(): void {
 }
 
 /** What the next general is known for. The first one is only seen again. */
-const KNOWN_FOR = ['', 'who has read half the manual', 'who has read the whole manual, slowly', 'who wrote the manual'];
+const KNOWN_FOR = ['', 'who has read half the manual', 'who has read the whole manual and never looks up from it', 'who wrote the manual'];
 
 function replaceGeneral(): string {
   const them = COUNTRY[1];
@@ -100,7 +100,7 @@ function replaceGeneral(): string {
     losses = 0;
     return `The ${them} general has been promoted to a desk. The one before him is back.`;
   }
-  return general === 0 ? `The ${them} general is staying. He knows one order, and it is "charge".`
+  return general === 0 ? `The ${them} general is staying. He knows one order, and it is "charge". His riders are for the parade.`
     : `The ${them} general is staying. He says it was the chair.`;
 }
 

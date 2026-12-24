@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Arm, Fighter, Match, Side } from '../sim/match.ts';
+import { BUILD } from '../sim/tuning.ts';
 import { paint } from './ground.ts';
+import { Ponies, SADDLE, Throwers } from './heavy.ts';
 import { COAT, COAT_LIGHT, HAT, SKIN, TROUSERS } from './look.ts';
 import { newGrip, swing as swingArms, weaponShape, type Grip } from './weapons.ts';
 
@@ -121,6 +123,8 @@ export class Crowd {
   /** Which weapon mesh a fighter's is in, and where. */
   private readonly carries: { mesh: THREE.InstancedMesh; at: number }[] = [];
   private readonly stones: THREE.InstancedMesh;
+  private readonly ponies: Ponies;
+  private readonly throwers: Throwers;
   private readonly stars: THREE.InstancedMesh;
   private readonly hats: FlyingHat[] = [];
   private readonly puffs: Puff[] = [];
@@ -177,6 +181,8 @@ export class Crowd {
         this.weapons.push({ mesh, side, arm });
       }
     }
+    this.ponies = new Ponies(match, make);
+    this.throwers = new Throwers(scene, match);
     this.poses = match.fighters.map((f) => ({
       x: f.x, z: f.z, px: f.x, pz: f.z, yaw: Math.atan2(f.fx, -f.fz),
       pitch: 0, sway: 0, crouch: 0, armL: 0, armR: 0, spread: 0.15, head: 0,
@@ -209,6 +215,10 @@ export class Crowd {
         // Stars for a blow that got through, a bit of dust for one that did not.
         if (e.blocked) this.puff(e.x, y + 1.1, e.z, 0.12, 1);
         else for (let i = 0; i < (e.arm === 'mallet' ? 6 : 3); i++) this.puff(e.x, y + 1.5, e.z, e.arm === 'mallet' ? 0.2 : 0.15, 3.2, true);
+      }
+      if (e.kind === 'crash') {
+        const y = this.match.terrain.height(e.x, e.z);
+        for (let i = 0; i < 16; i++) this.puff(e.x, y + 0.3, e.z, 0.4, 4.5);
       }
       if (e.kind !== 'topple' && e.kind !== 'faceplant') continue;
       const f = this.match.fighters[e.id]!;
@@ -246,12 +256,13 @@ export class Crowd {
       p.x = p.px + (f.x - p.px) * between;
       p.z = p.pz + (f.z - p.pz) * between;
       const ground = match.terrain.height(p.x, p.z);
-      const size = GIRTH * Math.cbrt(f.mass);
+      const size = GIRTH * Math.cbrt(f.mass / BUILD[f.arm].mass);
+      const riding = f.arm === 'pony' && (f.state === 'up' || f.state === 'back');
       this.pose(f, p, dt, time);
 
       if (f.state === 'roll') this.tumble(f, p, ground, size, dt);
       else {
-        const low = f.state === 'sulk' ? 0.16 : f.state === 'flat' ? 0.2 : HIP - p.crouch * 0.2;
+        const low = f.state === 'sulk' ? 0.16 : f.state === 'flat' ? 0.2 : riding ? SADDLE / size : HIP - p.crouch * 0.2;
         const bob = f.state === 'up' || f.state === 'back'
           ? Math.abs(Math.sin(p.step)) * 0.05 + Math.sin(time * (3 + p.tired * 5) + f.id) * 0.02 * (1 + p.tired * 2) : 0;
         // Lean about the feet, not the hips: that is what a shove looks like.
@@ -259,7 +270,7 @@ export class Crowd {
         this.v.set(0, low + bob, 0).applyQuaternion(this.q);
         // Feet back, shoulders where the push is. Otherwise two leaning ranks
         // end up inside each other.
-        if (f.state === 'up') this.v.z -= Math.sin(p.pitch) * 0.95;
+        if (f.state === 'up') this.v.z -= Math.sin(p.pitch) * (riding ? SADDLE : 0.95);
         this.q2.setFromAxisAngle(UP, p.yaw);
         this.v.applyQuaternion(this.q2);
         this.q2.multiply(this.q);
@@ -293,6 +304,8 @@ export class Crowd {
     this.updateHats(dt);
     this.updatePuffs(dt);
     this.updateStones();
+    this.ponies.update(dt, time, (id) => this.poses[id]!);
+    this.throwers.update(dt);
     for (const w of this.weapons) w.mesh.instanceMatrix.needsUpdate = true;
     for (const set of this.parts) {
       for (const mesh of Object.values(set)) {
@@ -333,7 +346,14 @@ export class Crowd {
         spread = -0.28;
         pitch = Math.min(pitch, 0.3) + body;
       } else if (f.arm === 'sling') { armR = p.grip.angle; pitch += body; }
-      else if (f.arm === 'shield') { armL = -1.35; spread = 0; if (!shove && !touch) pitch = Math.min(pitch, 0.1); }
+      else if (f.arm === 'pony') { armL = armR = -1.15; spread = -0.2; crouch = 0; pitch = Math.min(pitch, 0.35); }
+      else if (squad.machine) {
+        // One long pull, then a slow haul to get the beam down again.
+        const { load } = squad.machine;
+        if (squad.order === 'go') { armL = armR = -0.9; pitch = 0.3; }
+        else if (load < 0.5) { armL = armR = -0.5; crouch = 0.9; pitch = 0.45; }
+        else { armL = armR = -2.5 + Math.sin(time * 4 + f.id) * 0.15; spread = -0.1; }
+      } else if (f.arm === 'shield') { armL = -1.35; spread = 0; if (!shove && !touch) pitch = Math.min(pitch, 0.1); }
       pitch -= p.jolt * 0.45;
       if (f.balance < 0.45) {
         // Going, going. Arms round and round, weight on the heels.
@@ -431,6 +451,7 @@ export class Crowd {
     }
     let a: number, b: number, wide = 0.05;
     if (f.state === 'sulk') { a = b = -1.45; wide = 0.25; }
+    else if (f.arm === 'pony' && (f.state === 'up' || f.state === 'back')) { a = b = -0.55 - p.pitch; wide = 0.75; }
     else if (f.state === 'flat') { a = b = 0.1; }
     else if (f.state === 'roll') { a = -1.2 + Math.sin(p.step * 2) * 0.5; b = -1.2 - Math.sin(p.step * 2) * 0.5; wide = 0.3; }
     else {
@@ -482,6 +503,7 @@ export class Crowd {
   private updateStones(): void {
     let n = 0;
     for (const s of this.match.stones) {
+      if (s.sack) continue;
       const t = Math.min(1, (this.match.time - s.from) / (s.at - s.from));
       const x = s.x0 + (s.x - s.x0) * t;
       const z = s.z0 + (s.z - s.z0) * t;

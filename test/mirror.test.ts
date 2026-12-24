@@ -20,6 +20,7 @@ function mirrored(seed: number, player: () => Player, seconds: number): number {
   const inside = m as unknown as { rng: () => number; beat: [number[], number[]] };
   inside.rng = () => 0.5;
   inside.beat[1] = [...inside.beat[0]];
+  m.squads[0].forEach((s, i) => { if (s.machine) m.squads[1][i]!.machine!.load = s.machine.load; });
   const left = player();
   const right = player();
   let worst = 0;

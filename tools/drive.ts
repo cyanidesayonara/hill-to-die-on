@@ -45,7 +45,7 @@ async function orders(): Promise<void> {
   check('waits for the player before starting', (await look()).phase === 'intro');
   await page.click('.go');
   check('starts from the button', (await look()).phase === 'playing');
-  check('starts with every squad chosen', (await look()).selected.length === 4);
+  check('starts with every squad chosen', (await look()).selected.length === 6);
 
   let p = await spot(0, 1);
   await page.mouse.click(p.x, p.y);
@@ -55,12 +55,12 @@ async function orders(): Promise<void> {
   await page.mouse.click(p.x, p.y);
   await page.keyboard.up('Shift');
   check('shift adds a squad', String((await look()).selected) === '1,2');
-  await page.keyboard.press('5');
-  check('5 chooses all', (await look()).selected.length === 4);
+  await page.keyboard.press('7');
+  check('7 chooses all', (await look()).selected.length === 6);
   await page.keyboard.press('1');
   check('1 chooses the first', String((await look()).selected) === '0');
 
-  const a = await ground(-14, 15.4);
+  const a = await ground(-12, 15.4);
   const b = await ground(-4, 27);
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
@@ -112,6 +112,15 @@ async function orders(): Promise<void> {
   await page.keyboard.press('w');
   await pass(0.1);
   check('until told to stop', (await look()).chase === 1 && (await look()).orders[2] === 'hold');
+
+  await page.keyboard.press('6');
+  p = await spot(1, 0);
+  await page.mouse.click(p.x, p.y, { button: 'right' });
+  await pass(0.1);
+  check('6 is the thrower, and it throws at whoever is clicked', (await page.evaluate('hill.game.match.squads[0][5].aim')) === 0);
+  await page.keyboard.press('q');
+  await pass(0.1);
+  check('a crew does not leave its machine to shove', (await look()).orders[5] !== 'push');
 
   await page.keyboard.press('p');
   await pass(0);
@@ -165,7 +174,7 @@ async function fingers(): Promise<void> {
   await pass(0.1);
   check(`phone: a line on the ground is a line to stand on (${(await state()).files[2]} wide)`, (await state()).files[2] >= 6);
   await page.tap('#squads .all');
-  check('phone: the All button chooses all', (await state()).selected === '0,1,2,3');
+  check('phone: the All button chooses all', (await state()).selected === '0,1,2,3,4,5');
   await page.tap('#orders button:nth-child(3)');
   await pass(0.05);
   check('phone: the order buttons work', (await state()).orders.every((o: string) => o === 'brace'));
@@ -175,7 +184,7 @@ async function fingers(): Promise<void> {
   await touch('touchEnd', []);
   await pass(0.05);
   const after = await state();
-  check('phone: two fingers look closer and order nothing', after.zoom < zoom * 0.7 && after.orders.every((o: string) => o === 'brace') && after.selected === '0,1,2,3');
+  check('phone: two fingers look closer and order nothing', after.zoom < zoom * 0.7 && after.orders.every((o: string) => o === 'brace') && after.selected === '0,1,2,3,4,5');
 }
 
 /** The end of a match, and the next one, and the one after that. */

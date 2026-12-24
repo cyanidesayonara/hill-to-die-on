@@ -1,5 +1,5 @@
 import { opponent } from './opponent.ts';
-import { charge, plan, type Player } from './players.ts';
+import { parade, plan, type Player } from './players.ts';
 
 /** Shoves at once, however fresh the other side is. */
 const NO_PATIENCE = -9;
@@ -13,9 +13,9 @@ const SLOW = 1.5;
  * The first only knows one order. When the computer general came first, the
  * obvious thing to try, shoving at everybody, lost 39 matches of 40.
  */
-export const GENERALS: readonly ((seed: number) => Player)[] = [
-  () => charge(),
-  (seed) => opponent(seed),
-  () => plan(NO_PATIENCE, SLOW),
+export const GENERALS: readonly (() => Player)[] = [
+  () => parade(),
+  () => opponent(),
+  () => plan(NO_PATIENCE, SLOW, false),
   () => plan(),
 ];
