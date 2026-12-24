@@ -9,6 +9,8 @@ To change a settled one, propose it. Do not argue it again in code.
 3. The game goes on a public website, like Santtu's other games. The repo started out private.
 4. The name stays. A subtitle may make it more distinct.
 5. It is not only about shoving. There are melee weapons after the traditional Indian and Chinese ones, and different kinds of soldiers with different skills.
+6. The mountain is what sets this strategy game apart. Maps should be more hilly and mountainous.
+7. It has to be fun, challenging, fair and balanced.
 
 ## Proposed
 

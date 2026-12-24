@@ -5,12 +5,12 @@ import * as T from './tuning.ts';
 /** Side 0 is at home on the left and shoves to the right. Side 1 mirrors it. */
 export type Side = 0 | 1;
 export type Order = 'go' | 'push' | 'hold' | 'brace' | 'fallback';
+/** What a squad carries. */
+export type Arm = keyof typeof T.ARMS;
 /**
  * up: standing. roll: going down the hill. flat: fell on their face.
  * sulk: sitting it out. back: walking back, out of the fight.
  */
-/** What a squad carries. */
-export type Arm = keyof typeof T.ARMS;
 export type State = 'up' | 'roll' | 'flat' | 'sulk' | 'back';
 
 export interface Fighter {
@@ -140,6 +140,8 @@ export class Match {
   private readonly best: Float64Array;
   /** Push from opponents who stand behind each fighter. */
   private readonly behind: Float64Array;
+  /** The same, over the last third of a second. */
+  private readonly astray: Float64Array;
   private readonly lastFoe: Int32Array;
   /** Blows of this step. Added up first, so both sides strike at once. */
   private readonly hurt: Float64Array;
@@ -198,6 +200,7 @@ export class Match {
     this.bowled = new Float64Array(this.fighters.length);
     this.best = new Float64Array(this.fighters.length);
     this.behind = new Float64Array(this.fighters.length);
+    this.astray = new Float64Array(this.fighters.length);
     this.hurt = new Float64Array(this.fighters.length);
     this.hurtX = new Float64Array(this.fighters.length);
     this.hurtZ = new Float64Array(this.fighters.length);
@@ -397,6 +400,26 @@ export class Match {
     s.fz = fz / l;
   }
 
+  /** Moves the anchor of a shoving squad aside, away from its own friends. */
+  private makeRoom(s: Squad): void {
+    if (!s.contact && s.order !== 'push') return;
+    let aside = 0;
+    for (const o of this.squads[s.side]) {
+      if (o === s || o.up === 0) continue;
+      const dx = s.mx - o.mx;
+      const dz = s.mz - o.mz;
+      const d = len(dx, dz);
+      if (d >= T.ROOM) continue;
+      const across = dx * s.fz - dz * s.fx;
+      // One right behind the other: the squad from further up goes up.
+      const way = Math.abs(across) > 0.3 ? Math.sign(across) : Math.sign((o.id - s.id) * s.fx) || 1;
+      aside += way * (T.ROOM - d) * T.ROOM_PULL;
+    }
+    aside = clamp(aside, -T.ROOM_MOST, T.ROOM_MOST);
+    s.x = clamp(s.x + s.fz * aside, -T.FIELD_X + 1.5, T.FIELD_X - 1.5);
+    s.z = clamp(s.z - s.fx * aside, 1.5, T.FIELD_Z - 1.5);
+  }
+
   private moveAnchor(s: Squad): void {
     const ranks = Math.ceil(s.up / s.files);
     const depth = ((ranks - 1) / 2) * SPACING;
@@ -420,11 +443,13 @@ export class Match {
       const lead = Math.min(d, 1.5);
       s.x = cx + (dx / d) * lead;
       s.z = cz + (dz / d) * lead;
+      if (s.contact || d > T.ROOM_AS_TOLD) this.makeRoom(s);
       return;
     }
     if (s.order === 'push') {
       s.x = clamp(cx + s.fx * 0.9, -T.FIELD_X + 1.5, T.FIELD_X - 1.5);
       s.z = clamp(cz + s.fz * 0.9, 1.5, T.FIELD_Z - 1.5);
+      this.makeRoom(s);
       return;
     }
     // Shoved well off their place, they stand where they are now. Without
@@ -469,6 +494,7 @@ export class Match {
     const { bowled, best, lastFoe } = this;
     bowled.fill(0);
     best.fill(0);
+    for (let i = 0; i < n; i++) this.astray[i]! += (this.behind[i]! - this.astray[i]!) * 0.05;
     this.behind.fill(0);
     for (let i = 0; i < n; i++) {
       const f = men[i]!;
@@ -605,6 +631,12 @@ export class Match {
         wx = (s.fx * 0.75 + ((o.x - f.x) / d) * 0.25) * top;
         wz = (s.fz * 0.75 + ((o.z - f.z) / d) * 0.25) * top;
       }
+    }
+    if (this.astray[f.id]! > T.WRONG_SIDE * f.mass) {
+      // Behind the wrong line. Back to their own, whatever the order was.
+      top = T.SPEED.go;
+      wx = -s.fx * top;
+      wz = -s.fz * top;
     }
     let w = len(wx, wz);
     if (w > 0.001) {

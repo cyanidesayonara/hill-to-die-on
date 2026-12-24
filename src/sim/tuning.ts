@@ -95,6 +95,25 @@ export const WHEEL_LOCKED = 0.35;
 /** Meters a fighter may get ahead of their place before they wait. */
 export const AHEAD = 0.5;
 
+/**
+ * Two squads of one country that shove in the same spot step apart, side by
+ * side. They used to stand inside each other, and by the last minute a third
+ * of everyone was in a knot of three squads or more.
+ *
+ * ROOM: meters between the middles of two squads. As far apart as they start,
+ * so nobody has to move at first. PULL: how many meters aside they aim for
+ * each meter missing. MOST: never more than this, or they stop shoving.
+ * AS_TOLD: the last meters to a place somebody picked are walked as ordered,
+ * or two squads sent to stand close together would never get there.
+ *
+ * It starts on the way in. When squads only stepped apart with opponents
+ * within 8 m it was too late, and there were twice as many knots.
+ */
+export const ROOM = 6;
+export const ROOM_PULL = 2.5;
+export const ROOM_MOST = 3.5;
+export const ROOM_AS_TOLD = 3;
+
 /** A squad heaves together. The rhythm is what makes the push read as heavy:
  *  a steady force looks like sliding furniture. */
 export const HEAVE_PERIOD = 1.15;
@@ -181,8 +200,12 @@ export const BALANCE_BACK = 0.3;
 export const SQUEEZE = 0.5;
 /** Balance lost to opponents behind your back, per unit of push. Surrounded,
  *  the pushes cancel out, and the middle of the other crowd used to be the
- *  safest place on the hill. */
-export const BEHIND_TOPPLE = 0.2;
+ *  safest place on the hill. At 0.2 one fighter in four stood behind the
+ *  other line for the whole match. */
+export const BEHIND_TOPPLE = 0.5;
+/** Push from behind, per unit of mass, that tells a fighter they are on the
+ *  wrong side of the line. Then they make for their own. */
+export const WRONG_SIDE = 0.5;
 /** Being shoved from the side or the back is much worse than from the front. */
 export const FLANK = 2.0;
 /** A push downhill counts for more, a push uphill for less. */

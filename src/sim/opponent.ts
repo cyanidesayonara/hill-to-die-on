@@ -23,6 +23,8 @@ const KEEP_LANE = 0.4;
 const OPENING = 4.5;
 /** How much fresher it wants to be before it shoves into a shove. */
 const EDGE_NEEDED = 0.08;
+/** One squad is enough for another, down to this share of its number. */
+const ENOUGH = 0.3;
 /** Seconds it shoves at a braced squad before it tries something else. */
 const STUBBORN = 3;
 
@@ -88,6 +90,7 @@ export function opponent(seed: number): Player {
         }
         if (!best) break;
         free.delete(best);
+        if (best.arm !== 'sling' && inHand(m, best, foe)) { stroll(m, best); continue; }
         fight(m, side, best, foe, stuck);
       }
       round++;
@@ -97,6 +100,13 @@ export function opponent(seed: number): Player {
       m.command(side, { squads: [s.id], kind: 'go', x: m.borderAt(s.mz) - home * 5, z: s.mz, fx: -home, fz: 0 });
     }
   });
+}
+
+/** Does another squad of ours have that one in hand? Then whoever is still
+ *  free takes the border for a walk, and does not make the heap bigger. */
+function inHand(m: Match, s: Squad, foe: Squad): boolean {
+  return !s.contact && m.squads[s.side].some((o) => o !== s && o.contact && o.up >= foe.up * ENOUGH
+    && Math.hypot(o.mx - foe.mx, o.mz - foe.mz) < CLOSE);
 }
 
 function fight(m: Match, side: Side, s: Squad, foe: Squad, stuck: Map<number, number>): void {
