@@ -1,4 +1,5 @@
-import { type Match, type Side, type Squad } from './match.ts';
+import type { Arm, Match, Side, Squad } from './match.ts';
+import { FIELD_Z } from './tuning.ts';
 
 /**
  * Scripted players for tests. They give orders through Match.command like the
@@ -27,9 +28,32 @@ export function below(m: Match, s: Squad, foe: Squad): boolean {
   return m.terrain.height(x, z) > m.terrain.height(s.mx, s.mz) + 0.15;
 }
 
+/** Meters slingers like to keep. Everyone in the squad can reach from here. */
+const SLING_FROM = 9;
+
+/** What each kind is good against, from -1 to 1. test/arms.test.ts plays the
+ *  matches that say so. */
+export const MATCHUP: Record<Arm, Partial<Record<Arm, number>>> = {
+  none: {},
+  shield: { pole: 1, sling: 1, mallet: -1 },
+  pole: { mallet: 1, shield: -1, sling: 1 },
+  mallet: { shield: 1, pole: -1, sling: 1 },
+  sling: { shield: -1, mallet: 0.5, pole: 0.5 },
+};
+
 /** Shove toward a point a little behind an opposing squad. */
 export function shoveAt(m: Match, s: Squad, foe: Squad): void {
   const d = Math.hypot(foe.mx - s.mx, foe.mz - s.mz) || 1;
+  if (s.arm === 'sling' && !s.contact) {
+    // For slingers, going for someone means going near enough to throw.
+    if (d > SLING_FROM + 1.5) {
+      m.command(s.side, {
+        squads: [s.id], kind: 'go', fx: foe.mx - s.mx, fz: foe.mz - s.mz,
+        x: foe.mx - ((foe.mx - s.mx) / d) * SLING_FROM, z: foe.mz - ((foe.mz - s.mz) / d) * SLING_FROM,
+      });
+    } else if (s.order !== 'hold') m.command(s.side, { squads: [s.id], kind: 'hold' });
+    return;
+  }
   if (s.order !== 'push') m.command(s.side, { squads: [s.id], kind: 'push' });
   m.command(s.side, {
     squads: [s.id], kind: 'go',
@@ -54,40 +78,61 @@ export const brace = (): Player => every(1, (m, side) => {
   }
 });
 
-export function nearestFoe(m: Match, s: Squad): { squad: Squad; d: number } | null {
+/** With a taste for matches, a better opponent counts as that many meters
+ *  nearer and a worse one as that many further. */
+export function nearestFoe(m: Match, s: Squad, taste = 0): { squad: Squad; d: number } | null {
   let best: { squad: Squad; d: number } | null = null;
+  let least = Infinity;
   for (const o of m.squads[s.side === 0 ? 1 : 0]) {
     if (o.up === 0) continue;
     const d = Math.hypot(o.mx - s.mx, o.mz - s.mz);
-    if (!best || d < best.d) best = { squad: o, d };
+    const cost = d - (MATCHUP[s.arm][o.arm] ?? 0) * taste;
+    if (cost < least) { best = { squad: o, d }; least = cost; }
   }
   return best;
 }
 
+/** Seconds a squad needs to walk to the crest. */
+const OPENING = 5;
+/** Meters the plan goes out of its way for a better match. Without it the plan
+ *  beat a charge 5 to 3 on flat ground, with it 11 to 1. */
+const TASTE = 2;
+
 /**
- * The simple plan: get to the high ground, dig in there while they wear
- * themselves out, shove when they are the more tired ones and step back to
- * breathe.
+ * Everyone walks to the crest one stretch further up than they started, so
+ * shields meet poles, poles meet mallets and mallets meet slingers, all from
+ * above and without crossing. Slingers stay behind the middle.
+ */
+export function oneUp(m: Match, side: Side, crest = 0.5): void {
+  const home = side === 0 ? -1 : 1;
+  const mine = m.squads[side];
+  for (const s of mine) {
+    const above = mine[s.id + 1];
+    const x = home * (s.arm === 'sling' ? 9 : crest);
+    const z = s.arm === 'sling' ? FIELD_Z / 2 : above ? above.z - 1 : s.z;
+    m.command(side, { squads: [s.id], kind: 'go', x, z, fx: -home, fz: 0 });
+  }
+}
+
+/**
+ * The simple plan: open one stretch up, then shove whoever is near,
+ * a little rather the right ones, dig in
+ * only against the wrong opponents and catch breath when nobody is close.
  */
 export const plan = (): Player => {
-  const resting = new Set<number>();
+  let opened = false;
   return every(0.5, (m, side) => {
+    if (!opened) { opened = true; oneUp(m, side); }
+    if (m.time < OPENING) return;
     for (const s of m.squads[side]) {
-      const foe = nearestFoe(m, s);
+      const foe = nearestFoe(m, s, TASTE);
       if (!foe || s.up === 0) continue;
-      const order = (kind: 'brace' | 'hold' | 'fallback') => {
+      const order = (kind: 'brace' | 'hold') => {
         if (s.order !== kind) m.command(side, { squads: [s.id], kind });
       };
-      const spent = foe.d < 6 && foe.squad.stamina < s.stamina - 0.12;
-      if (resting.has(s.id)) {
-        if (s.stamina > 0.7 || spent) resting.delete(s.id);
-        else if (s.contact && s.order !== 'fallback') order('brace');
-        else if (s.order !== 'fallback') order('hold');
-        continue;
-      }
-      if (s.stamina < 0.3 && !spent) { resting.add(s.id); order('fallback'); continue; }
-      const coming = foe.squad.order === 'push' || foe.squad.order === 'go';
-      if (foe.d < 5 && coming && s.stamina < foe.squad.stamina + 0.12 && (s.contact || !below(m, s, foe.squad))) order('brace');
+      if (foe.d > 6 && s.stamina < 0.5) { order('hold'); continue; }
+      const wrong = (MATCHUP[s.arm][foe.squad.arm] ?? 0) < 0 && foe.squad.order === 'push';
+      if (foe.d < 5 && wrong && (s.contact || !below(m, s, foe.squad))) order('brace');
       else shoveAt(m, s, foe.squad);
     }
   });

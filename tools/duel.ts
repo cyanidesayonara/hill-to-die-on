@@ -1,12 +1,12 @@
 /** One squad against one, order by order. `node tools/duel.ts` */
-import { Match, type Order } from '../src/sim/match.ts';
+import { Match, type Arm, type Order } from '../src/sim/match.ts';
 import type { TerrainKind } from '../src/sim/terrain.ts';
 
-export interface Corner { order: Exclude<Order, 'go' | 'fallback'>; stamina?: number; files?: number }
+export interface Corner { order: Exclude<Order, 'go' | 'fallback'>; stamina?: number; files?: number; arm?: Arm }
 
 /** Two squads toe to toe. Returns how the crowd moved and who fell. */
 export function duel(seed: number, a: Corner, b: Corner, terrain: TerrainKind = 'flat', seconds = 12) {
-  const m = new Match({ seed, terrain, squads: 1, seconds: 600 });
+  const m = new Match({ seed, terrain, squads: 1, seconds: 600, arms: [[a.arm ?? 'none'], [b.arm ?? 'none']] });
   const z = 14;
   [a, b].forEach((c, i) => {
     const side = i as 0 | 1;
@@ -14,6 +14,7 @@ export function duel(seed: number, a: Corner, b: Corner, terrain: TerrainKind = 
     m.command(side, { squads: [0], kind: 'go', x: home * 0.55, z, fx: -home, fz: 0, files: c.files ?? 4 });
   });
   for (let t = 0; t < 60 * 7; t++) m.step();
+  m.stones.length = 0;
   m.fighters.forEach((f) => { f.stamina = (f.side === 0 ? a : b).stamina ?? 1; f.balance = 1; });
   m.command(0, { squads: [0], kind: a.order });
   m.command(1, { squads: [0], kind: b.order });

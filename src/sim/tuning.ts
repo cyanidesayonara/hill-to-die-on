@@ -51,6 +51,10 @@ export const FOE_REACH = 1.18;
  *  reaches the front in a few steps, low enough to be stable at STEP. */
 export const CONTACT_K = 420;
 export const CONTACT_DAMP = 9;
+/** Two squads that face each other shove each other back, not just apart.
+ *  Without this, whoever slipped into a gap stayed there and the two lines
+ *  turned into one crowd. 0 is billiard balls, 1 is two walls. */
+export const LINE_KEEPING = 0.8;
 /** Opponents grab each other's coats: sideways slip is resisted. */
 export const GRAPPLE = 0.5;
 /** Someone walking back squeezes past everybody. They are out of the war. */
@@ -82,6 +86,14 @@ export const WALKBACK_SPEED = 2.4;
 /** Speed lost per unit of grade when climbing. */
 export const CLIMB_SLOW = 1.5;
 
+/** How fast a whole squad can wheel, in radians a second. Free to turn when
+ *  nobody is in the way, slow when locked. Squads used to spin on the spot in
+ *  a fight, and both lines dissolved into one heap. */
+export const WHEEL = 2.5;
+export const WHEEL_LOCKED = 0.35;
+/** Meters a fighter may get ahead of their place before they wait. */
+export const AHEAD = 0.5;
+
 /** A squad heaves together. The rhythm is what makes the push read as heavy:
  *  a steady force looks like sliding furniture. */
 export const HEAVE_PERIOD = 1.15;
@@ -101,6 +113,52 @@ export const BRACE_TIRE = 0.22;
 export const REST = 0.07;
 export const REST_BELOW = 0.3;
 
+// What they carry ---------------------------------------------------------
+
+/**
+ * Both countries carry the same four things, so neither can be told from a
+ * real one by its weapons and neither has better ones. A hit costs balance
+ * and never anything else: nobody in this game can be hurt, only insulted.
+ *
+ * reach: meters from body to body. every: seconds between blows. windup:
+ * seconds the blow is seen coming. hit: balance lost, where 1 is a fall.
+ * knock: speed given to an average fighter. cost: stamina for each blow.
+ * legs: how well they shove, against bare hands.
+ */
+export const ARMS = {
+  none: { reach: 0, every: 0, windup: 0, hit: 0, knock: 0, cost: 0, legs: 1 },
+  /** Shoves best of all and hits nobody. */
+  shield: { reach: 0, every: 0, windup: 0, hit: 0, knock: 0, cost: 0, legs: 1.08 },
+  /** Many small pokes from out of reach. */
+  pole: { reach: 2.5, every: 1.5, windup: 0.22, hit: 0.17, knock: 1.1, cost: 0.02, legs: 0.92 },
+  /** One slow swing that takes two people with it. */
+  mallet: { reach: 1.5, every: 2.6, windup: 0.6, hit: 0.4, knock: 1.8, cost: 0.045, legs: 0.92 },
+  /** Reach is how far a stone goes. */
+  sling: { reach: 13, every: 2.8, windup: 0.5, hit: 0.4, knock: 0.8, cost: 0.012, legs: 0.8 },
+} as const;
+/** From the bottom of the slope to the top, the same on both sides, so each
+ *  kind starts opposite its own and finding a better match takes a move. */
+export const RACK = ['shield', 'pole', 'mallet', 'sling'] as const;
+/** What gets past a shield held toward the blow. A mallet does not care. */
+export const PAST_SHIELD = { none: 1, shield: 1, pole: 0.35, mallet: 1.15, sling: 0.08 } as const;
+/** Dug-in fighters keep their feet better, from the front only. */
+export const PAST_BRACE = 0.5;
+/** How squarely they must face a blow to stop it. */
+export const GUARD = 0.25;
+/** A mallet also takes whoever stands this close to the first one it hits. */
+export const SWEEP = 1.0;
+/** What is left of a blow from someone with no breath left. When the spent hit
+ *  as hard as the fresh, resting a squad was a waste of a squad. */
+export const TIRED_BLOW = 0.3;
+/** Blows come this much slower from people who are dug in. */
+export const BRACED_BLOWS = 1.5;
+/** Slingers with an opponent this close have other things to think about. */
+export const SLING_CROWDED = 2.6;
+/** Meters a stone may miss by, and how close it must land to count. */
+export const SLING_SPREAD = 0.9;
+export const STONE_SIZE = 0.75;
+export const STONE_SPEED = 11;
+
 // Falling over ------------------------------------------------------------
 
 /** Balance runs from 1 to 0. It drains while the push is more than the legs
@@ -112,6 +170,10 @@ export const BALANCE_BACK = 0.3;
  *  Without this two equal lines leaned on each other all match and nobody
  *  fell. The tired and the light go first. */
 export const SQUEEZE = 0.5;
+/** Balance lost to opponents behind your back, per unit of push. Surrounded,
+ *  the pushes cancel out, and the middle of the other crowd used to be the
+ *  safest place on the hill. */
+export const BEHIND_TOPPLE = 0.2;
 /** Being shoved from the side or the back is much worse than from the front. */
 export const FLANK = 2.0;
 /** A push downhill counts for more, a push uphill for less. */
@@ -138,8 +200,9 @@ export const ROLL_SOFT = 0.2;
 
 export const SULK_MIN = 6;
 export const SULK_MAX = 10;
-/** Rested by the sulk, but not fresh. */
-export const SULK_STAMINA = 0.55;
+/** A little rested by the sulk. At 0.55 rolling down the hill was a better rest
+ *  than resting. */
+export const SULK_STAMINA = 0.35;
 /** Nobody walks back for longer than this. */
 export const WALKBACK_MAX_TIME = 30;
 

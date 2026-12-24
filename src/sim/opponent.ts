@@ -1,11 +1,13 @@
 import type { Match, Side, Squad } from './match.ts';
-import { below, every, nearestFoe, shoveAt, type Player } from './players.ts';
+import { below, every, MATCHUP, oneUp, nearestFoe, shoveAt, type Player } from './players.ts';
 import { makeRng } from './rng.ts';
 import { FIELD_X, FIELD_Z, SQUADS } from './tuning.ts';
 
 /** Seconds between looks at the field. A person needs about as long. */
 const THINK = 0.7;
-/** Step back at this much stamina, come back at that much. */
+/** Meters to the nearest opponent before it dares to rest. */
+const PEACE = 6;
+/** Rest at this much stamina, come back at that much. */
 const TIRED = 0.3;
 const RESTED = 0.75;
 /** Meters uphill of the other side it tries to arrive. Shoving down is easier. */
@@ -13,13 +15,14 @@ const ABOVE = 2.2;
 /** Meters on our side of them it walks to. At 2.5 it stopped short of the
  *  crest and gave it away. */
 const MEET = 0.5;
-/**
- * Closer than this the squads are in each other's faces. This is also how
- * good it is: at 2.5 it makes up its mind late, walks right up and beats the
- * scripted plan 18 to 2. At 4.2 it beats someone who only charges 17 to 3
- * and loses to someone with a plan, which is what a first opponent is for.
- */
+/** Closer than this the squads are in each other's faces. */
 const CLOSE = 4.2;
+/** Meters it goes out of its way for a better match. At 5 it wandered along
+ *  the line and got hit in the side by everyone it passed. */
+const GOOD_MATCH = 1.5;
+/** How often a sharp one opens with the best move there is. */
+const CLEVER = 0.35;
+const OPENING = 4.5;
 /** How much fresher it wants to be before it shoves into a shove. */
 const EDGE_NEEDED = 0.08;
 /** Seconds it shoves at a braced squad before it tries something else. */
@@ -32,13 +35,22 @@ const STUBBORN = 3;
  *
  * Its idea of war: answer the squad that is furthest over the line first,
  * arrive from above, dig in against a fresh shove, shove a tired one, go
- * round a dug-in one, and rest before the legs are gone.
+ * round a dug-in one, and rest when nobody is close.
+ *
+ * The first general has not noticed that squads carry different things. A
+ * sharp one has, and sometimes opens one stretch up. Over 40 matches each,
+ * the first beat a charge 37 to 1 and lost to the plan 16 to 24, and one that
+ * minds the weapons beat the plan 29 to 8.
  */
-export function opponent(seed: number): Player {
+export function opponent(seed: number, sharp = false): Player {
   const rng = makeRng(seed ^ 0x51ed);
   const resting = new Set<number>();
   const stuck = new Map<number, number>();
+  const clever = sharp && rng() < CLEVER;
+  let opened = false;
   return every(THINK, (m, side) => {
+    if (clever && !opened) { opened = true; oneUp(m, side); }
+    if (clever && m.time < OPENING) return;
     const home = side === 0 ? -1 : 1;
     const mine = m.squads[side].filter((s) => s.up > 0);
     const free = new Set(mine);
@@ -47,10 +59,9 @@ export function opponent(seed: number): Player {
       // Stepping back from someone even more tired only gives them the hill.
       const near = nearestFoe(m, s);
       const spent = near !== null && near.d < CLOSE + 2 && near.squad.stamina < s.stamina - EDGE_NEEDED;
-      if (s.stamina < TIRED && !spent && !resting.has(s.id)) {
-        resting.add(s.id);
-        m.command(side, { squads: [s.id], kind: 'fallback' });
-      }
+      // Only with nobody close: walk away from a shove and it follows you.
+      if (s.stamina < TIRED && !resting.has(s.id) && (!near || near.d > PEACE)) resting.add(s.id);
+      if (near && near.d < PEACE) resting.delete(s.id);
       if (!resting.has(s.id)) continue;
       if (s.stamina > RESTED || spent) { resting.delete(s.id); continue; }
       free.delete(s);
@@ -77,7 +88,8 @@ export function opponent(seed: number): Player {
         let best: Squad | null = null;
         let bestD = Infinity;
         for (const s of free) {
-          const d = Math.hypot(s.mx - foe.mx, (s.mz - foe.mz) * 1.2) + Math.abs(lane(s.id) - foe.mz) * 0.4 + rng() * 1.5;
+          const d = Math.hypot(s.mx - foe.mx, (s.mz - foe.mz) * 1.2) + Math.abs(lane(s.id) - foe.mz) * 0.4 + rng() * 1.5
+            - (sharp ? MATCHUP[s.arm][foe.arm] ?? 0 : 0) * GOOD_MATCH;
           if (d < bestD) { best = s; bestD = d; }
         }
         if (!best) break;
@@ -116,6 +128,7 @@ function fight(m: Match, side: Side, s: Squad, foe: Squad, stuck: Map<number, nu
     return;
   }
   stuck.delete(s.id);
+  if (s.arm === 'sling' && !s.contact) { shoveAt(m, s, foe); return; }
   if (d > CLOSE + 2.5) {
     // Meet them on our side of where they are, and from above.
     const x = Math.min(FIELD_X - 2, Math.max(2 - FIELD_X, foe.mx + home * MEET));
@@ -124,7 +137,8 @@ function fight(m: Match, side: Side, s: Squad, foe: Squad, stuck: Map<number, nu
     return;
   }
   const coming = foe.order === 'push' || foe.order === 'go';
-  if (d < CLOSE + 1 && coming && (s.contact || !below(m, s, foe)) && s.stamina < foe.stamina + EDGE_NEEDED) {
+  const wrong = (MATCHUP[s.arm][foe.arm] ?? 0) < 0;
+  if (d < CLOSE + 1 && coming && wrong && (s.contact || !below(m, s, foe)) && s.stamina < foe.stamina + EDGE_NEEDED) {
     if (s.order !== 'brace') m.command(side, { squads: [s.id], kind: 'brace' });
     return;
   }

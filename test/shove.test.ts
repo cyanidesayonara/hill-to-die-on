@@ -50,7 +50,7 @@ describe('one squad against one', () => {
 it('stepping back from a hard push drops the pushers on their faces', () => {
   let flat = 0;
   for (let seed = 0; seed < 10; seed++) {
-    const m = new Match({ seed, terrain: 'flat', squads: 1 });
+    const m = new Match({ seed, terrain: 'flat', squads: 1, arms: [['none'], ['none']] });
     for (const [side, home] of [[0, -1], [1, 1]] as const) m.command(side, { squads: [0], kind: 'go', x: home * 0.55, z: 14, fx: -home, fz: 0 });
     for (let i = 0; i < 420; i++) m.step();
     m.command(0, { squads: [0], kind: 'brace' });

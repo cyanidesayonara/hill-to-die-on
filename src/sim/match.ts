@@ -9,6 +9,8 @@ export type Order = 'go' | 'push' | 'hold' | 'brace' | 'fallback';
  * up: standing. roll: going down the hill. flat: fell on their face.
  * sulk: sitting it out. back: walking back, out of the fight.
  */
+/** What a squad carries. */
+export type Arm = keyof typeof T.ARMS;
 export type State = 'up' | 'roll' | 'flat' | 'sulk' | 'back';
 
 export interface Fighter {
@@ -41,11 +43,19 @@ export interface Fighter {
   pressure: number;
   foe: number;
   hat: boolean;
+  arm: Arm;
+  /** Seconds into a blow, or -1 when not swinging, and until the next one. */
+  swing: number;
+  rest: number;
 }
+
+/** A stone in the air. */
+export interface Stone { side: Side; x0: number; z0: number; x: number; z: number; from: number; at: number }
 
 export interface Squad {
   side: Side;
   id: number;
+  arm: Arm;
   order: Order;
   /** Middle of the front rank. */
   x: number;
@@ -74,6 +84,9 @@ export type MatchEvent =
   | { kind: 'faceplant'; id: number; side: Side; x: number; z: number; hat: boolean }
   | { kind: 'sulk' | 'return'; id: number; side: Side }
   | { kind: 'clash'; x: number; z: number }
+  /** A blow landed. Blocked means most of it did not get through. */
+  | { kind: 'blow'; arm: Arm; id: number; x: number; z: number; blocked: boolean }
+  | { kind: 'throw'; id: number; side: Side; x: number; z: number }
   | { kind: 'end' };
 
 export interface Cost {
@@ -92,6 +105,8 @@ export interface MatchOptions {
   squadSize?: number;
   /** Squads a side. */
   squads?: number;
+  /** What each squad of a side carries. */
+  arms?: readonly [readonly Arm[], readonly Arm[]];
 }
 
 /** Math.hypot is slow, and browsers may round it differently. The square root
@@ -114,6 +129,7 @@ export class Match {
   over = false;
   /** Cleared at the start of every step. */
   events: MatchEvent[] = [];
+  stones: Stone[] = [];
 
   private readonly rng: Rng;
   private readonly orders: [Side, Command][] = [];
@@ -122,7 +138,13 @@ export class Match {
   private readonly rolled: Float64Array;
   private readonly bowled: Float64Array;
   private readonly best: Float64Array;
+  /** Push from opponents who stand behind each fighter. */
+  private readonly behind: Float64Array;
   private readonly lastFoe: Int32Array;
+  /** Blows of this step. Added up first, so both sides strike at once. */
+  private readonly hurt: Float64Array;
+  private readonly hurtX: Float64Array;
+  private readonly hurtZ: Float64Array;
   private readonly pull = new Float64Array(T.POSTS);
   private readonly old = new Float64Array(T.POSTS);
   private readonly across: number[];
@@ -142,8 +164,9 @@ export class Match {
       const home = side === 0 ? -1 : 1;
       for (let q = 0; q < squads; q++) {
         const z = T.FIELD_Z * ((q + 0.5) / squads) * 0.86 + 2.4;
+        const arm = options.arms?.[side][q] ?? T.RACK[q % T.RACK.length]!;
         const squad: Squad = {
-          side, id: q, order: 'hold', x: home * T.START_X, z, fx: -home, fz: 0,
+          side, id: q, arm, order: 'hold', x: home * T.START_X, z, fx: -home, fz: 0,
           files: Math.max(1, Math.ceil(size / 2)), target: null,
           up: size, mx: home * T.START_X, mz: z, stamina: 1, contact: false,
         };
@@ -157,6 +180,8 @@ export class Match {
             x: 0, z: 0, vx: 0, vz: 0, fx: -home, fz: 0,
             state: 'up', since: 0, until: 0,
             stamina: 1, balance: 1, lean: 0, effort: 0, pressure: 0, foe: -1, hat: true,
+            // Not all at once, and not one side before the other.
+            arm, swing: -1, rest: this.rng() * T.ARMS[arm].every,
           };
           [f.x, f.z] = this.slot(squad, file, rank);
           f.z = clamp(f.z, T.EDGE, T.FIELD_Z - T.EDGE);
@@ -171,6 +196,10 @@ export class Match {
     this.rolled = new Float64Array(this.fighters.length);
     this.bowled = new Float64Array(this.fighters.length);
     this.best = new Float64Array(this.fighters.length);
+    this.behind = new Float64Array(this.fighters.length);
+    this.hurt = new Float64Array(this.fighters.length);
+    this.hurtX = new Float64Array(this.fighters.length);
+    this.hurtZ = new Float64Array(this.fighters.length);
     this.lastFoe = new Int32Array(this.fighters.length);
     this.across = this.fighters.map((f) => f.id);
   }
@@ -248,10 +277,10 @@ export class Match {
     }
     if (c.files !== undefined) s.files = clamp(Math.round(c.files), 1, Math.max(1, s.up || 1));
     s.target = this.inField(c.x, c.z, fx, fz);
-    // Told to go somewhere in the middle of a push, they push that way.
+    // Told to go somewhere in the middle of a push, they push that way, and
+    // a squad that is locked with another one has to wheel round to it.
     if (s.order !== 'push' || c.fx !== undefined) s.order = 'go';
-    s.fx = fx;
-    s.fz = fz;
+    if (s.order === 'go' && !s.contact) { s.fx = fx; s.fz = fz; }
     this.settle(s);
     this.dress(s);
   }
@@ -303,6 +332,7 @@ export class Match {
     this.orders.length = 0;
     this.updateSquads(dt);
     this.updateForces(dt);
+    this.updateArms(dt);
     this.updateBorder(dt);
     if (this.time >= this.seconds) {
       this.over = true;
@@ -344,6 +374,21 @@ export class Match {
     }
   }
 
+  /** Turns the whole squad toward a direction, no faster than people can. */
+  private wheel(s: Squad, x: number, z: number): void {
+    const most = (s.contact ? T.WHEEL_LOCKED : T.WHEEL) * T.STEP;
+    const cross = s.fx * z - s.fz * x;
+    const dot = s.fx * x + s.fz * z;
+    // Small steps, so the angle and its sine are the same thing. Straight
+    // behind has no short way round, so it always goes the same way.
+    const turn = dot < 0 ? (cross < 0 ? -most : most) : clamp(cross, -most, most);
+    const fx = s.fx - s.fz * turn;
+    const fz = s.fz + s.fx * turn;
+    const l = len(fx, fz);
+    s.fx = fx / l;
+    s.fz = fz / l;
+  }
+
   private moveAnchor(s: Squad): void {
     const ranks = Math.ceil(s.up / s.files);
     const depth = ((ranks - 1) / 2) * SPACING;
@@ -361,7 +406,7 @@ export class Match {
         s.order = 'hold';
         return;
       }
-      if (s.order === 'push' && d > 1) { s.fx = dx / d; s.fz = dz / d; }
+      if (s.order === 'push' && d > 1) this.wheel(s, dx / d, dz / d);
       // Worked out from where the squad stands and nothing else. When each
       // new order restarted the march, clicking often made a squad slow.
       const lead = Math.min(d, 1.5);
@@ -394,6 +439,7 @@ export class Match {
     f.lean = 0;
     f.effort = 0;
     f.balance = 0;
+    f.swing = -1;
     this.rolled[f.id] = 0;
     const cost = this.cost[f.side];
     if (kind === 'roll') cost.falls++;
@@ -415,6 +461,7 @@ export class Match {
     const { bowled, best, lastFoe } = this;
     bowled.fill(0);
     best.fill(0);
+    this.behind.fill(0);
     for (let i = 0; i < n; i++) {
       const f = men[i]!;
       lastFoe[i] = f.foe;
@@ -448,10 +495,27 @@ export class Match {
         const d2 = dx * dx + dz * dz;
         if (d2 >= reach * reach) continue;
         const d = Math.sqrt(d2) || 0.001;
-        const nx = d2 > 0 ? dx / d : 1;
-        const nz = d2 > 0 ? dz / d : 0;
+        let nx = d2 > 0 ? dx / d : 1;
+        let nz = d2 > 0 ? dz / d : 0;
         const soft = a.state === 'back' || b.state === 'back' ? T.WALKBACK_SOFT
           : a.state === 'roll' || b.state === 'roll' ? T.ROLL_SOFT : 1;
+        if (foes && a.state === 'up' && b.state === 'up') {
+          const p = this.squads[a.side][a.squad]!;
+          const q = this.squads[b.side][b.squad]!;
+          const l = len(p.fx - q.fx, p.fz - q.fz);
+          const lx = l > 0 ? (p.fx - q.fx) / l : 0;
+          const lz = l > 0 ? (p.fz - q.fz) / l : 0;
+          // Fades to nothing for two who have already slipped past each other:
+          // turned around, the push would drag them back through one another
+          // and throw them down the hill.
+          const keep = -(p.fx * q.fx + p.fz * q.fz) * Math.max(0, nx * lx + nz * lz) * T.LINE_KEEPING;
+          if (keep > 0) {
+            nx += (lx - nx) * keep;
+            nz += (lz - nz) * keep;
+            const u = len(nx, nz);
+            nx /= u; nz /= u;
+          }
+        }
         const rvx = b.vx - a.vx;
         const rvz = b.vz - a.vz;
         const closing = -(rvx * nx + rvz * nz);
@@ -469,6 +533,10 @@ export class Match {
             ax[j]! -= grab * tx; az[j]! -= grab * tz;
           }
           a.pressure += push; b.pressure += push;
+          const p = this.squads[a.side][a.squad]!;
+          const q = this.squads[b.side][b.squad]!;
+          this.behind[i]! += push * Math.max(0, -(dx * p.fx + dz * p.fz) / d);
+          this.behind[j]! += push * Math.max(0, (dx * q.fx + dz * q.fz) / d);
           if (push > best[i]!) { best[i] = push; a.foe = j; }
           if (push > best[j]!) { best[j] = push; b.foe = i; }
           if (!this.clashed) {
@@ -522,7 +590,10 @@ export class Match {
       const o = this.fighters[f.foe]!;
       const d = len(o.x - f.x, o.z - f.z) || 1;
       const ahead = ((o.x - f.x) * s.fx + (o.z - f.z) * s.fz) / d;
-      if (ahead > 0.3) {
+      const out = (f.x - sx) * s.fx + (f.z - sz) * s.fz;
+      // Out in front alone is where lines come apart. The anchor of a push
+      // is 0.9 ahead of the squad, so this is measured from there.
+      if (ahead > 0.3 && out < T.AHEAD - 0.9) {
         wx = (s.fx * 0.75 + ((o.x - f.x) / d) * 0.25) * top;
         wz = (s.fz * 0.75 + ((o.z - f.z) / d) * 0.25) * top;
       }
@@ -547,13 +618,14 @@ export class Match {
     // What the legs have.
     const pushed = len(cx, cz);
     const facing = pushed > 0.01 ? -(cx * f.fx + cz * f.fz) / pushed : 1;
+    const legs = T.LEGS * T.ARMS[f.arm].legs;
     let share: number = T.EFFORT[order];
     if (order === 'brace') share = T.BRACE_SIDE + (share - T.BRACE_SIDE) * clamp(facing * 1.4, 0, 1);
     if (order === 'push') share *= this.heave(f.side, f.squad);
     const steep = len(gx, gz);
     const footing = 1 / Math.sqrt(1 + steep * steep * 2);
-    const steady = T.LEGS * (order === 'push' ? T.EFFORT.push : share) * footing * (T.TIRED_LEGS + (1 - T.TIRED_LEGS) * f.stamina);
-    const cap = T.LEGS * share * footing * (T.TIRED_LEGS + (1 - T.TIRED_LEGS) * f.stamina);
+    const steady = legs * (order === 'push' ? T.EFFORT.push : share) * footing * (T.TIRED_LEGS + (1 - T.TIRED_LEGS) * f.stamina);
+    const cap = legs * share * footing * (T.TIRED_LEGS + (1 - T.TIRED_LEGS) * f.stamina);
 
     // The legs carry the fighter first and push with what is left, so
     // whoever is overpowered goes where they are shoved. If the slope and the
@@ -569,7 +641,7 @@ export class Match {
     f.vz += (cz + lz) * dt;
 
     // Tiring. Standing still on a slope is not work, pushing on it is.
-    const work = (Math.min(need, reach) / reach) * (cap / T.LEGS);
+    const work = (Math.min(need, reach) / reach) * (cap / legs);
     const climbing = Math.max(0, f.vx * gx + f.vz * gz);
     f.effort += (clamp(work, 0, 1.3) - f.effort) * Math.min(1, dt * 6);
     if (f.effort < T.REST_BELOW && climbing < 0.15) {
@@ -593,6 +665,7 @@ export class Match {
     } else {
       f.balance = Math.min(1, f.balance + T.BALANCE_BACK * dt);
     }
+    f.balance -= Math.min(this.behind[f.id]! / f.mass, T.LEGS) * T.BEHIND_TOPPLE * dt;
     if (bowled > 0) f.balance -= (bowled * T.BOWL * dt * T.LEGS * 6) / steady;
 
     // Leaning on somebody who steps away.
@@ -682,6 +755,132 @@ export class Match {
       f.balance = 1;
       f.fx = s.fx; f.fz = s.fz;
     }
+  }
+
+  private updateArms(dt: number): void {
+    const { hurt, hurtX, hurtZ, fighters: men } = this;
+    hurt.fill(0); hurtX.fill(0); hurtZ.fill(0);
+    let any = false;
+    for (const f of men) {
+      const w = T.ARMS[f.arm];
+      if (w.every === 0) continue;
+      f.rest -= dt;
+      if (f.state !== 'up') { f.swing = -1; continue; }
+      if (f.swing >= 0) {
+        f.swing += dt;
+        if (f.swing < w.windup) continue;
+        f.swing = -1;
+        f.rest = w.every * (0.85 + this.rng() * 0.3) * (this.squads[f.side][f.squad]!.order === 'brace' ? T.BRACED_BLOWS : 1);
+        if (f.arm === 'sling') this.throwStone(f);
+        else if (this.strike(f)) any = true;
+        f.stamina = Math.max(0, f.stamina - w.cost);
+        continue;
+      }
+      if (f.rest > 0) continue;
+      const order = this.squads[f.side][f.squad]!.order;
+      // Hands are for balance when walking.
+      const ready = order !== 'go' && order !== 'fallback' && f.stamina > 0.08
+        && (f.arm === 'sling' ? order !== 'push' && this.mark(f, 0) !== null : this.within(f) !== null);
+      if (ready) f.swing = 0;
+      else f.rest = 0.15;
+    }
+    for (let i = this.stones.length - 1; i >= 0; i--) {
+      const s = this.stones[i]!;
+      if (this.time < s.at) continue;
+      this.stones.splice(i, 1);
+      let hit: Fighter | null = null;
+      let near = T.STONE_SIZE;
+      for (const o of men) {
+        const d = len(o.x - s.x, o.z - s.z);
+        if (o.side !== s.side && o.state === 'up' && d < near) { hit = o; near = d; }
+      }
+      if (!hit) continue;
+      this.land(hit, 'sling', s.x - s.x0, s.z - s.z0, 1);
+      any = true;
+    }
+    if (!any) return;
+    for (let i = 0; i < men.length; i++) {
+      const f = men[i]!;
+      if (hurt[i] === 0 || f.state !== 'up') continue;
+      f.vx += hurtX[i]!; f.vz += hurtZ[i]!;
+      f.balance -= hurt[i]!;
+      if (f.balance <= 0) this.topple(f, hurtX[i]!, hurtZ[i]!, 'roll');
+    }
+  }
+
+  /** The nearest opponent a pole or a mallet can reach, in front only. */
+  private within(f: Fighter): Fighter | null {
+    let best: Fighter | null = null;
+    let near: number = T.ARMS[f.arm].reach;
+    for (const o of this.fighters) {
+      if (o.side === f.side || o.state !== 'up') continue;
+      const dx = o.x - f.x;
+      const dz = o.z - f.z;
+      if (Math.abs(dx) > near || Math.abs(dz) > near) continue;
+      const d = len(dx, dz);
+      if (d < near && dx * f.fx + dz * f.fz > 0.4 * d) { best = o; near = d; }
+    }
+    return best;
+  }
+
+  /** Someone for a slinger to aim at, or null if there is nobody or no peace.
+   *  Pick 0 is the nearest. */
+  private mark(f: Fighter, pick: number): Fighter | null {
+    const seen: [number, Fighter][] = [];
+    for (const o of this.fighters) {
+      if (o.side === f.side || o.state !== 'up') continue;
+      const d = len(o.x - f.x, o.z - f.z);
+      if (d < T.SLING_CROWDED) return null;
+      if (d < T.ARMS.sling.reach) seen.push([d, o]);
+    }
+    if (seen.length === 0) return null;
+    seen.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id);
+    // One of the nearest few, or eight stones land on the same hat.
+    return seen[Math.min(seen.length - 1, Math.floor(pick * 8))]![1];
+  }
+
+  private throwStone(f: Fighter): void {
+    const o = this.mark(f, this.rng());
+    if (!o) return;
+    const time = 0.35 + len(o.x - f.x, o.z - f.z) / T.STONE_SPEED;
+    const off = () => (this.rng() + this.rng() - 1) * T.SLING_SPREAD;
+    this.stones.push({
+      side: f.side, x0: f.x, z0: f.z, x: o.x + o.vx * time + off(), z: o.z + o.vz * time + off(),
+      from: this.time, at: this.time + time,
+    });
+    this.events.push({ kind: 'throw', id: f.id, side: f.side, x: f.x, z: f.z });
+  }
+
+  private strike(f: Fighter): boolean {
+    const first = this.within(f);
+    if (!first) return false;
+    const force = T.TIRED_BLOW + (1 - T.TIRED_BLOW) * f.stamina;
+    this.land(first, f.arm, first.x - f.x, first.z - f.z, force);
+    if (f.arm === 'mallet') {
+      for (const o of this.fighters) {
+        if (o === first || o.side === f.side || o.state !== 'up') continue;
+        if (len(o.x - first.x, o.z - first.z) > T.SWEEP) continue;
+        this.land(o, f.arm, o.x - f.x, o.z - f.z, force);
+        break;
+      }
+    }
+    return true;
+  }
+
+  private land(o: Fighter, arm: Arm, dx: number, dz: number, force: number): void {
+    const w = T.ARMS[arm];
+    const d = len(dx, dz) || 1;
+    let past = force;
+    if (-(dx * o.fx + dz * o.fz) / d > T.GUARD) {
+      if (o.arm === 'shield') past *= T.PAST_SHIELD[arm];
+      if (this.squads[o.side][o.squad]!.order === 'brace') past *= T.PAST_BRACE;
+    }
+    this.hurt[o.id]! += (w.hit * past) / o.mass;
+    this.hurtX[o.id]! += (dx / d) * (w.knock * past) / o.mass;
+    this.hurtZ[o.id]! += (dz / d) * (w.knock * past) / o.mass;
+    // A poke in the ribs spoils a swing. That is what poles are for.
+    if (arm === 'pole' && past > 0.5 && o.swing >= 0) { o.swing = -1; o.rest = T.ARMS[o.arm].every * 0.5; }
+    this.events.push({ kind: 'blow', arm, id: o.id, x: o.x, z: o.z, blocked: past < 0.5 });
   }
 
   /** Whoever stands past the line carries the posts along. */
