@@ -6,6 +6,9 @@ import { FIELD_X } from '../sim/tuning.ts';
  *  cover the bottom of the window. */
 const MIDDLE = 10.5;
 
+/** A device whose main pointer is a finger. */
+export const TOUCH = matchMedia('(pointer: coarse)').matches;
+
 /** The match counts z up the hill. On screen that is away from the viewer. */
 export class Stage {
   readonly scene = new THREE.Scene();
@@ -21,7 +24,7 @@ export class Stage {
   constructor(canvas: HTMLCanvasElement, terrain: Terrain) {
     this.terrain = terrain;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    this.renderer.setPixelRatio(Math.min(TOUCH ? 1.5 : 2, window.devicePixelRatio));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene.background = new THREE.Color(0xcfe0ea);
@@ -32,7 +35,8 @@ export class Stage {
     sun.position.set(-26, 44, 4);
     sun.target.position.set(0, 3, -14);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    // Phones draw everything on a small, hot chip.
+    sun.shadow.mapSize.setScalar(TOUCH ? 1024 : 2048);
     const c = sun.shadow.camera;
     c.left = -34; c.right = 34; c.top = 26; c.bottom = -26; c.near = 5; c.far = 110;
     sun.shadow.bias = -0.0006;

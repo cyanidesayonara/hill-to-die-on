@@ -1,7 +1,7 @@
 import type { Match, Side, Squad } from './match.ts';
-import { below, every, MATCHUP, oneUp, nearestFoe, shoveAt, type Player } from './players.ts';
+import { below, business, every, lane, MATCHUP, nearestFoe, shoveAt, stroll, type Player } from './players.ts';
 import { makeRng } from './rng.ts';
-import { FIELD_X, FIELD_Z, SQUADS } from './tuning.ts';
+import { FIELD_X, FIELD_Z } from './tuning.ts';
 
 /** Seconds between looks at the field. A person needs about as long. */
 const THINK = 0.7;
@@ -17,11 +17,9 @@ const ABOVE = 2.2;
 const MEET = 0.5;
 /** Closer than this the squads are in each other's faces. */
 const CLOSE = 4.2;
-/** Meters it goes out of its way for a better match. At 5 it wandered along
- *  the line and got hit in the side by everyone it passed. */
-const GOOD_MATCH = 1.5;
-/** How often a sharp one opens with the best move there is. */
-const CLEVER = 0.35;
+/** How much a squad minds leaving its own stretch of the slope. */
+const KEEP_LANE = 0.4;
+/** Seconds before anyone goes for a walk with the border. */
 const OPENING = 4.5;
 /** How much fresher it wants to be before it shoves into a shove. */
 const EDGE_NEEDED = 0.08;
@@ -37,20 +35,14 @@ const STUBBORN = 3;
  * arrive from above, dig in against a fresh shove, shove a tired one, go
  * round a dug-in one, and rest when nobody is close.
  *
- * The first general has not noticed that squads carry different things. A
- * sharp one has, and sometimes opens one stretch up. Over 40 matches each,
- * the first beat a charge 37 to 1 and lost to the plan 16 to 24, and one that
- * minds the weapons beat the plan 29 to 8.
+ * It pays no attention to what a squad carries when it picks who to fight.
+ * That is why it is the first opponent: the second one plays the plan.
  */
-export function opponent(seed: number, sharp = false): Player {
+export function opponent(seed: number): Player {
   const rng = makeRng(seed ^ 0x51ed);
   const resting = new Set<number>();
   const stuck = new Map<number, number>();
-  const clever = sharp && rng() < CLEVER;
-  let opened = false;
   return every(THINK, (m, side) => {
-    if (clever && !opened) { opened = true; oneUp(m, side); }
-    if (clever && m.time < OPENING) return;
     const home = side === 0 ? -1 : 1;
     const mine = m.squads[side].filter((s) => s.up > 0);
     const free = new Set(mine);
@@ -78,6 +70,9 @@ export function opponent(seed: number, sharp = false): Player {
       }
     }
 
+    // Nobody in the way? Then take the border for a walk.
+    if (m.time > OPENING) for (const s of free) if (s.arm !== 'sling' && !business(m, s)) { free.delete(s); stroll(m, s); }
+
     // Who is furthest into our half? They get the nearest squad we have.
     const foes = m.squads[side === 0 ? 1 : 0].filter((o) => o.up > 0);
     const into = (o: Squad) => (o.mx - m.borderAt(o.mz)) * home;
@@ -88,8 +83,7 @@ export function opponent(seed: number, sharp = false): Player {
         let best: Squad | null = null;
         let bestD = Infinity;
         for (const s of free) {
-          const d = Math.hypot(s.mx - foe.mx, (s.mz - foe.mz) * 1.2) + Math.abs(lane(s.id) - foe.mz) * 0.4 + rng() * 1.5
-            - (sharp ? MATCHUP[s.arm][foe.arm] ?? 0 : 0) * GOOD_MATCH;
+          const d = Math.hypot(s.mx - foe.mx, (s.mz - foe.mz) * 1.2) + Math.abs(lane(s.id) - foe.mz) * KEEP_LANE + rng() * 1.5;
           if (d < bestD) { best = s; bestD = d; }
         }
         if (!best) break;
@@ -104,9 +98,6 @@ export function opponent(seed: number, sharp = false): Player {
     }
   });
 }
-
-/** Each squad has a stretch of the slope it goes home to. */
-const lane = (id: number) => FIELD_Z * ((id + 0.5) / SQUADS);
 
 function fight(m: Match, side: Side, s: Squad, foe: Squad, stuck: Map<number, number>): void {
   const home = side === 0 ? -1 : 1;

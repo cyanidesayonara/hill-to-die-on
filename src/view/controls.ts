@@ -13,11 +13,13 @@ const SHOULDER = 0.92;
 /** A drag shorter than this is a click. */
 const CLICK_PIXELS = 6;
 const LINE_METERS = 1.5;
+/** Stands in for a mouse button while a finger drags a squad. */
+const CARRY = 9;
 
 /** The mouse, the keys and the marks they leave on the ground. */
 export class Controls {
   readonly selected = new Set<number>();
-  /** Squads told to shove at a squad keep after it until told otherwise. */
+  /** Squads told to go for a squad keep after it until told otherwise. */
   private readonly chase = new Map<number, number>();
   private readonly match: Match;
   private readonly stage: Stage;
@@ -26,6 +28,10 @@ export class Controls {
   private readonly box: HTMLElement;
   private down: { x: number; y: number; button: number; spot: Spot | null } | null = null;
   private mouse = { x: 0, y: 0 };
+  /** Fingers on the glass. */
+  private readonly fingers = new Map<number, { x: number; y: number }>();
+  /** Two fingers have been down, so what is left of this touch is no order. */
+  private pinching = false;
   private readonly held = new Set<string>();
   private readonly rings: THREE.InstancedMesh;
   private readonly ghosts: THREE.InstancedMesh;
@@ -67,7 +73,8 @@ export class Controls {
     const canvas = stage.renderer.domElement;
     canvas.addEventListener('pointerdown', (e) => this.press(e), { signal });
     addEventListener('pointermove', (e) => this.move(e), { signal });
-    addEventListener('pointerup', (e) => this.release(e), { signal });
+    addEventListener('pointerup', (e) => { if (!this.lift(e)) this.release(e); }, { signal });
+    addEventListener('pointercancel', (e) => { this.lift(e); this.cancel(); }, { signal });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -110,14 +117,48 @@ export class Controls {
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   }
 
+  /** True if a finger left the glass after a pinch and there is nothing to do. */
+  private lift(e: PointerEvent): boolean {
+    this.fingers.delete(e.pointerId);
+    const was = this.pinching;
+    if (this.fingers.size === 0) this.pinching = false;
+    return was;
+  }
+
+  /** Two fingers zoom and slide the view, as on any map. */
+  private pinch(e: PointerEvent): void {
+    const before = [...this.fingers.values()];
+    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const after = [...this.fingers.values()];
+    const [a, b] = before;
+    const [c, d] = after;
+    if (!a || !b || !c || !d) return;
+    const mid = { x: (c.x + d.x) / 2, y: (c.y + d.y) / 2 };
+    const apart = Math.hypot(a.x - b.x, a.y - b.y) / Math.max(20, Math.hypot(c.x - d.x, c.y - d.y));
+    this.stage.zoomBy(apart, this.stage.ground(mid.x, mid.y) ?? undefined);
+    const k = (60 * this.stage.zoom) / innerWidth;
+    this.stage.pan(-(mid.x - (a.x + b.x) / 2) * k, (mid.y - (a.y + b.y) / 2) * k * 1.3);
+  }
+
   private press(e: PointerEvent): void {
+    if (e.pointerType === 'touch') {
+      this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.fingers.size > 1) { this.pinching = true; this.cancel(); return; }
+    }
     this.mouse = { x: e.clientX, y: e.clientY };
     if (e.button === 1) e.preventDefault();
     if (this.down || (!this.enabled && e.button !== 1)) return;
     this.down = { x: e.clientX, y: e.clientY, button: e.button, spot: this.stage.ground(e.clientX, e.clientY) };
+    if (e.pointerType !== 'touch') return;
+    // A finger on one of our own picks that squad up. Anywhere else it does
+    // what the right button does.
+    const own = this.near(e.clientX, e.clientY, this.side)[0];
+    this.down.button = own === undefined ? 2 : CARRY;
+    if (own !== undefined && !this.selected.has(own)) this.select([own]);
   }
 
   private move(e: PointerEvent): void {
+    if (this.pinching) { if (this.fingers.has(e.pointerId)) this.pinch(e); return; }
     const dx = e.clientX - this.mouse.x;
     const dy = e.clientY - this.mouse.y;
     this.mouse = { x: e.clientX, y: e.clientY };
@@ -146,7 +187,7 @@ export class Controls {
 
   private release(e: PointerEvent): void {
     const down = this.down;
-    if (!down || e.button !== down.button) return;
+    if (!down || (e.pointerType !== 'touch' && e.button !== down.button)) return;
     this.mouse = { x: e.clientX, y: e.clientY };
     const dragged = this.dragged();
     const end = this.stage.ground(e.clientX, e.clientY);
@@ -155,6 +196,10 @@ export class Controls {
     if (down.button === 0) {
       const ids = dragged ? this.inBox(down.x, down.y, e.clientX, e.clientY) : this.near(e.clientX, e.clientY, this.side);
       if (ids.length || !e.shiftKey) this.select(ids, e.shiftKey);
+    }
+    if (down.button === CARRY) {
+      if (dragged && end) this.sendTo(end, e.clientX, e.clientY);
+      else this.select(this.near(down.x, down.y, this.side));
     }
     if (down.button === 2 && this.selected.size > 0) {
       const line = dragged && down.spot && end && Math.hypot(end.x - down.spot.x, end.z - down.spot.z) > LINE_METERS;
@@ -265,8 +310,8 @@ export class Controls {
       for (const [id, foe] of this.chase) {
         const s = match.squads[this.side][id]!;
         const o = match.squads[this.side === 0 ? 1 : 0][foe]!;
-        // Nobody left to chase, or the player said something else since.
-        if (o.up === 0 || (s.up > 0 && s.order !== 'push')) { if (match.time > 0.5) this.chase.delete(id); continue; }
+        // Any other order from the player has already ended the chase.
+        if (o.up === 0) { this.chase.delete(id); continue; }
         if (s.up > 0) shoveAt(match, s, o);
       }
     }
@@ -296,6 +341,14 @@ export class Controls {
     };
     const drawing = this.enabled && this.down?.button === 2 && this.down.spot && this.dragged()
       ? this.stage.ground(this.mouse.x, this.mouse.y) : null;
+    // Carried by a finger: show where they would go.
+    if (this.enabled && this.down?.button === CARRY && this.dragged()) {
+      const to = this.stage.ground(this.mouse.x, this.mouse.y);
+      const mine = this.mine();
+      const cx = mine.reduce((a, s) => a + s.mx, 0) / mine.length;
+      const cz = mine.reduce((a, s) => a + s.mz, 0) / mine.length;
+      if (to) for (const s of mine) ghost(to.x + s.mx - cx, to.z + s.mz - cz, s.fx, s.fz, s.files, s.up);
+    }
     const plans = drawing ? this.layout(this.down!.spot!, drawing) : [];
     this.arrows.forEach((arrow, id) => {
       const s = match.squads[this.side][id]!;

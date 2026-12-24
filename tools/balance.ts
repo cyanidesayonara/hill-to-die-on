@@ -22,7 +22,7 @@ const ROWS: Row[] = [
   ['charge', 'charge', 'ramp'],
   ['plan', 'charge', 'flat'], ['charge', 'plan', 'flat'],
   ['plan', 'charge', 'hill'], ['charge', 'plan', 'hill'],
-  ['computer', 'computer', 'hill'], ['charge', 'computer', 'hill'], ['plan', 'computer', 'hill'], ['brace', 'computer', 'hill'],
+  ['computer', 'computer', 'hill'], ['charge', 'computer', 'hill'], ['computer', 'charge', 'hill'], ['computer', 'plan', 'hill'], ['plan', 'computer', 'hill'], ['brace', 'computer', 'hill'],
   ['charge', 'brace', 'flat'], ['charge', 'brace', 'hill'], ['idle', 'computer', 'hill'],
 ];
 

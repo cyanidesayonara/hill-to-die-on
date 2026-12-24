@@ -14,8 +14,9 @@ export const FIELD_Z = 28;
 /** Room kept free at the edges, so nobody stands inside a wall. */
 export const EDGE = 0.8;
 
-/** Steepest part of the mountain. Steeper than this and nobody can stay up. */
-export const SLOPE = 0.27;
+/** Steepest part of the mountain. At 0.27 every fight slid to the foot of the
+ *  hill and stayed there, whatever anybody ordered. */
+export const SLOPE = 0.17;
 /** The spur down the middle, where the border starts. 1.7 m is head height:
  *  high enough to matter, low enough to see over from the camera. */
 export const SPUR_HEIGHT = 1.7;
@@ -112,6 +113,14 @@ export const BRACE_TIRE = 0.22;
  *  worth having. */
 export const REST = 0.07;
 export const REST_BELOW = 0.3;
+
+// Starting over -----------------------------------------------------------
+
+/** A squad with nobody left standing gathers this far behind the middle, on
+ *  its own stretch of the slope, and not at the foot where it lost. Tried and
+ *  dropped: running home with one of eight left. Losing became the quickest
+ *  way to a fresh squad, and a plan beat a charge 17 to 11 and not 26 to 3. */
+export const RALLY_X = 10;
 
 // What they carry ---------------------------------------------------------
 

@@ -8,6 +8,7 @@ export class Sound {
   private lastHeave = 0;
   private lastFall = 0;
   private lastSlide = 0;
+  private lastBlow = 0;
   muted = false;
 
   /** Browsers only allow sound after a click. */
@@ -72,6 +73,13 @@ export class Sound {
     if (t === undefined || this.muted) return;
     for (const e of match.events) {
       if (e.kind === 'end') this.whistle();
+      if (e.kind === 'throw' && t - this.lastBlow > 0.08) { this.lastBlow = t; this.hiss(1900, 0.12, 0.08); }
+      if (e.kind === 'blow' && t - this.lastBlow > 0.07) {
+        // Hollow for a pole, deep for a mallet, dull for a shield in the way.
+        this.lastBlow = t;
+        const f = e.arm === 'mallet' ? 190 : e.arm === 'pole' ? 620 : 900;
+        this.tone(e.blocked ? 'sine' : 'triangle', f * (0.9 + Math.random() * 0.2) * (e.blocked ? 0.6 : 1), f * 0.45, e.arm === 'mallet' ? 0.2 : 0.09, e.arm === 'mallet' ? 0.35 : 0.16);
+      }
       if ((e.kind === 'topple' || e.kind === 'faceplant') && t - this.lastFall > 0.12) {
         this.lastFall = t;
         this.tone('sine', 150, 50, 0.22, 0.5);

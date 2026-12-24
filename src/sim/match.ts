@@ -145,6 +145,7 @@ export class Match {
   private readonly hurt: Float64Array;
   private readonly hurtX: Float64Array;
   private readonly hurtZ: Float64Array;
+  private readonly spoiled: Uint8Array;
   private readonly pull = new Float64Array(T.POSTS);
   private readonly old = new Float64Array(T.POSTS);
   private readonly across: number[];
@@ -200,6 +201,7 @@ export class Match {
     this.hurt = new Float64Array(this.fighters.length);
     this.hurtX = new Float64Array(this.fighters.length);
     this.hurtZ = new Float64Array(this.fighters.length);
+    this.spoiled = new Uint8Array(this.fighters.length);
     this.lastFoe = new Int32Array(this.fighters.length);
     this.across = this.fighters.map((f) => f.id);
   }
@@ -330,7 +332,7 @@ export class Match {
     this.time += dt;
     for (const [side, c] of this.orders) this.obey(side, c);
     this.orders.length = 0;
-    this.updateSquads(dt);
+    this.updateSquads();
     this.updateForces(dt);
     this.updateArms(dt);
     this.updateBorder(dt);
@@ -340,7 +342,7 @@ export class Match {
     }
   }
 
-  private updateSquads(dt: number): void {
+  private updateSquads(): void {
     for (const side of [0, 1] as const) {
       for (const s of this.squads[side]) {
         s.up = 0; s.mx = 0; s.mz = 0; s.stamina = 0; s.contact = false;
@@ -356,10 +358,11 @@ export class Match {
       const home = side === 0 ? -1 : 1;
       for (const s of this.squads[side]) {
         if (s.up === 0) {
-          // Everyone is down the hill. They gather a little way toward home.
+          // Everyone is down the hill. They gather at home.
           s.order = 'hold';
           s.target = null;
-          s.x = clamp(s.x + home * dt * 0.5, -T.FIELD_X + 4, T.FIELD_X - 4);
+          s.x = home * T.RALLY_X;
+          s.z = this.stretch(s.id);
           s.mx = s.x; s.mz = s.z;
           this.wasUp[side][s.id] = 0;
           continue;
@@ -372,6 +375,11 @@ export class Match {
         this.moveAnchor(s);
       }
     }
+  }
+
+  /** The height on the slope that a squad calls its own. */
+  private stretch(id: number): number {
+    return T.FIELD_Z * ((id + 0.5) / this.squads[0].length) * 0.86 + 2.4;
   }
 
   /** Turns the whole squad toward a direction, no faster than people can. */
@@ -760,6 +768,7 @@ export class Match {
   private updateArms(dt: number): void {
     const { hurt, hurtX, hurtZ, fighters: men } = this;
     hurt.fill(0); hurtX.fill(0); hurtZ.fill(0);
+    this.spoiled.fill(0);
     let any = false;
     for (const f of men) {
       const w = T.ARMS[f.arm];
@@ -801,6 +810,7 @@ export class Match {
     if (!any) return;
     for (let i = 0; i < men.length; i++) {
       const f = men[i]!;
+      if (this.spoiled[i] && f.swing >= 0) { f.swing = -1; f.rest = T.ARMS[f.arm].every * 0.5; }
       if (hurt[i] === 0 || f.state !== 'up') continue;
       f.vx += hurtX[i]!; f.vz += hurtZ[i]!;
       f.balance -= hurt[i]!;
@@ -857,12 +867,16 @@ export class Match {
     const force = T.TIRED_BLOW + (1 - T.TIRED_BLOW) * f.stamina;
     this.land(first, f.arm, first.x - f.x, first.z - f.z, force);
     if (f.arm === 'mallet') {
+      // The closest one, never the first in the list: squads are numbered
+      // uphill on one side and downhill on the other.
+      let second: Fighter | null = null;
+      let near: number = T.SWEEP;
       for (const o of this.fighters) {
         if (o === first || o.side === f.side || o.state !== 'up') continue;
-        if (len(o.x - first.x, o.z - first.z) > T.SWEEP) continue;
-        this.land(o, f.arm, o.x - f.x, o.z - f.z, force);
-        break;
+        const d = len(o.x - first.x, o.z - first.z);
+        if (d < near) { second = o; near = d; }
       }
+      if (second) this.land(second, f.arm, second.x - f.x, second.z - f.z, force);
     }
     return true;
   }
@@ -879,7 +893,7 @@ export class Match {
     this.hurtX[o.id]! += (dx / d) * (w.knock * past) / o.mass;
     this.hurtZ[o.id]! += (dz / d) * (w.knock * past) / o.mass;
     // A poke in the ribs spoils a swing. That is what poles are for.
-    if (arm === 'pole' && past > 0.5 && o.swing >= 0) { o.swing = -1; o.rest = T.ARMS[o.arm].every * 0.5; }
+    if (arm === 'pole' && past > 0.5) this.spoiled[o.id] = 1;
     this.events.push({ kind: 'blow', arm, id: o.id, x: o.x, z: o.z, blocked: past < 0.5 });
   }
 

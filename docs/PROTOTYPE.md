@@ -1,6 +1,6 @@
 # The shoving match
 
-Built on 2026-12-24 and waiting for Santtu to play it. What was changed from the plan and what was measured is at the end.
+Built on 2026-12-24. Weapons and touch were added the same day, after Santtu saw the first version. What was changed and measured is at the end.
 
 The first thing to build. Everything here is a proposal to start from. Change what does not play well and write down why.
 
@@ -41,61 +41,75 @@ Readable first: from the commanding view it must be clear who is winning, who is
 3. Did you laugh, and at what?
 4. Do you want another go?
 
-To try, a minute each: be on the crest first, be late to the crest, then fall back just as they push hardest.
+To try: send every squad straight ahead first. In the next match, start each squad one stretch further up the hill.
 
-His answers go here with the date. Then: go on, change it or stop.
+### What Santtu said
+
+- 2026-12-24: "Happy so far, but keep building. The proto is still pretty dang rough." Looking good. Weapons and different kinds of soldiers should be in it, not only shoving. The four questions are not answered yet.
 
 ## What was built, 2026-12-24
 
 Four squads of eight on each side, which is 32. Orders are push, hold, brace and fall back, plus walking and drawing the line a squad stands on. Nothing in the rules counts ranks: each fighter is a body with legs of limited strength, and a push travels through the crowd.
 
-What beats what, with one squad against one:
+### Who carries what
 
-| | Result |
-|---|---|
-| Push against hold | Push. The other side slides back and falls over |
-| Push against brace | Brace. The front rank of the pushers is down within ten seconds |
-| Fresh against tired | Fresh |
-| Two wide and four deep against four wide and two deep | Deep |
-| Uphill against downhill | Downhill |
-| Fall back in front of a hard push | The pushers fall on their faces |
+Both countries have the same four squads, from the bottom of the slope to the top.
+
+| Squad | Does | Beats | Loses to |
+|---|---|---|---|
+| Shields, woven cane | Shoves best, hits nobody | Poles, stones | Mallets |
+| Poles, long bamboo | Pokes from out of reach and spoils swings | Mallets | Shields |
+| Mallets, big padded heads | One slow swing, takes two people | Shields | Poles |
+| Slings | Throws stones up to 13 m | Anyone slow without a shield, from afar | Anyone who gets close |
+
+A hit costs balance and nothing else. Whoever runs out of balance rolls down the hill, sulks and walks back. In 24 meetings of one squad against one, the loser of each pairing in the triangle fell about 14 times and the winner 1 to 3 times.
+
+What orders do, with bare hands: push beats hold, brace beats push, fresh beats tired, deep beats wide, downhill beats uphill, and stepping back from a hard push drops the pushers on their faces.
 
 ### Changed from the plan, and why
 
-- **The border runs up the slope, not across it.** Across, one country would always be uphill, so either the match is unfair or the hill has to be faked. Now both sides stand side by side on the same slope, the fight is for the high ground, and whoever falls rolls toward the player.
-- **The border starts on a low spur.** Whoever gets to the crest shoves downhill. Near each home the ground climbs again, so an early lead can still be lost. This is where "push a line of people up a hill" happens.
-- **Four squads, not single fighters.** Choosing between 32 people is work. Four squads leave room for a reserve.
+- **The border runs up the slope, not across it.** Across, one country would always be uphill. Now both sides fight for the same high ground, and whoever falls rolls toward the player.
+- **The border starts on a low spur,** and the ground climbs again near each home, so an early lead can still be lost.
+- **Four squads, not single fighters.** Choosing between 32 people is work.
 - **Shoving is slow and comes in heaves.** At walking speed the loser slid away like furniture.
-- **Being squeezed or driven back costs balance.** Without that, equal lines leaned on each other all match and nobody fell.
-- **Falling costs 6 to 10 seconds of sulking plus the walk.** With less, charging blindly was as good as thinking.
-- **Added, small:** contour lines on the ground, a general in an armchair on each side, a television crew and one line of news at a time. They stand outside the field and change nothing in the match.
+- **Lines hold.** Squads used to spin and soak into each other. A squad now wheels slowly when locked, opponents shove each other straight back, and being caught behind the wrong line costs balance.
+- **The slope is gentler,** 0.17 and not 0.27. Every fight slid to the foot of the hill and stayed there.
+- **Falling is not a rest.** Rolling down used to refill more breath than resting did.
+- **The other side changes generals.** Win, and the next one has read the manual: he plays the scripted plan. Lose to him twice and the first one is back. This is the difficulty setting, without a menu.
+- **Added, small:** contour lines, generals in armchairs, a television crew and one line of news at a time. They change nothing in the match.
+
+Tried and dropped: a squad with one person left ran home and took no orders. Losing became the quickest way to a fresh squad, and the plan's lead over a charge shrank from 26 to 3 to 17 to 11. Also tried and dropped: tired people falling over more easily. It took the value out of planning and did not loosen the crowd.
 
 ### Measured
 
-Meters are the average along the border. Every row is 40 matches on the final numbers, from `npm run balance 40 "" 7000`. Matches within half a meter are draws and make up the difference.
+Meters are the average along the border. Every row is 40 matches, from `npm run balance 40 "" 7000`. Matches within half a meter are draws and make up the difference.
 
 | Left against right | Ground | Left wins | Right wins | Average gain |
 |---|---|---|---|---|
-| Charge against charge | flat | 18 | 12 | 0.4 m |
-| Plan against plan | flat | 18 | 19 | 0.2 m |
-| Charge against charge | hill | 21 | 17 | -0.1 m |
-| Charge uphill against charge downhill | ramp | 0 | 40 | -16.9 m |
-| Plan against charge | flat | 31 | 5 | 1.5 m |
-| Plan against charge | hill | 30 | 9 | 3.4 m |
-| Charge against the computer | hill | 1 | 39 | -5.4 m |
-| Plan against the computer | hill | 36 | 2 | 5.9 m |
+| Charge against charge | flat | 20 | 15 | 0.5 m |
+| Charge against charge | hill | 18 | 18 | 0.5 m |
+| Charge uphill against charge downhill | ramp | 0 | 40 | -14.5 m |
+| Plan against charge | flat | 26 | 11 | 4.3 m |
+| Charge against plan | flat | 5 | 34 | -5.3 m |
+| Plan against charge | hill | 34 | 6 | 5.7 m |
+| Charge against plan | hill | 9 | 31 | -5.1 m |
+| Computer against charge | hill | 34 | 5 | 3.8 m |
+| Charge against computer | hill | 2 | 33 | -3.8 m |
+| Plan against computer | hill | 31 | 7 | 3.5 m |
+| Computer against plan | hill | 3 | 35 | -4.7 m |
 
-- The scripted plan is: get to the crest first, dig in, shove when they are the more tired ones and step back to breathe.
+- **Neither country is favored.** The plan against itself on the hill: 528 to 487 in 1,040 matches, which is within luck. An earlier version was not fair, 99 to 134, because a mallet's second victim was the first one in a list.
+- **The scripted plan:** walk everyone to the crest one stretch further up, so that shields meet poles, poles meet mallets and mallets meet slingers. Then prefer the right opponents, dig in against the wrong ones, and walk the border forward where nobody is in the way.
 - Tests watch every fighter on every step of whole matches: nobody gets stuck, leaves the field or stays down too long, and every match ends on time.
-- With all 64 fighters in one heap, the rules take 0.02 ms a frame and the poses and page 0.15 ms, on a 4-core Intel Xeon server at 1920 x 1080. That picture is 55 draw calls and 376,000 triangles. With 512 fighters the two numbers are 0.19 and 0.79 ms.
-- A script played the built file with a real mouse and keyboard in Chromium: every order arrives, replaying leaves nothing behind and the page never touches the network.
-- Pictures of the start, the clash, a topple, a roll, a sulk, a faceplant and the end were looked at, and one without color.
+- With all 64 fighters in one heap, the rules take 0.03 ms a frame and the poses and page 0.18 ms, on a 4-core Intel Xeon server at 1920 x 1080. That picture is 72 draw calls and 408,000 triangles.
+- A script played the built file with a real mouse and keyboard, and with touch on a screen of 844 x 390, in Chromium: every order arrives, replaying leaves nothing behind and the page never touches the network.
+- Pictures of the start, the clash, a topple, a roll, a sulk, a faceplant and the end were looked at, one without color, and one at phone size.
 
 ### Not checked
 
-- **Frame rate on a real graphics card.** The machine that measured has none and drew in software, at 0.2 seconds a picture. Press F in the game to see the real number.
-- **Sound.** Nobody has heard it. It is only known to run without errors.
-- **A person playing.** The computer opponent was tuned against scripts, so it may be too easy or too hard.
+- **A person playing.** The computer was tuned against scripts, so it may be too easy or too hard.
+- **A real phone or tablet.** Fingers and frame rate are only tried on an imitation.
+- **Frame rate on a real graphics card.** The machine that measured has none. Press F in the game to see the real number.
+- **Sound.** Nobody has heard it, the new blows and stones included.
 - **Firefox, Safari, Windows and Mac.** Only Chromium on Linux was tried.
-- **A trackpad.** The right-button drag probably needs a mouse.
 - **Motion at full speed.** The animation was looked at frame by frame, not watched.

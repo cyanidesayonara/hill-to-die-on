@@ -7,9 +7,10 @@ import { Crowd } from './view/crowd.ts';
 import { Extras } from './view/extras.ts';
 import { Ground } from './view/ground.ts';
 import { hideCard, Hud, showEnd, showIntro } from './view/hud.ts';
+import { COUNTRY } from './view/look.ts';
 import { News } from './view/news.ts';
 import { Sound } from './view/sound.ts';
-import { Stage } from './view/stage.ts';
+import { Stage, TOUCH } from './view/stage.ts';
 
 /**
  * Settings for tests, given in the address:
@@ -36,6 +37,10 @@ interface Game {
 }
 let game: Game;
 let paused = false;
+/** Win and the other side sends a general who knows what squads carry. Lose
+ *  to that one twice and the first comes back. */
+let sharp = ask.has('sharp');
+let losses = 0;
 let time = 0;
 
 function build(): Game {
@@ -62,7 +67,7 @@ function build(): Game {
   controls.onMute = () => sound.mute(!sound.muted);
   return {
     match, crowd, ground, extras, controls, hud, news: new News(match),
-    left: watch ? plan() : null, right: opponent(seed),
+    left: watch ? plan() : null, right: sharp ? plan() : opponent(seed),
     phase: 'intro', owed: 0, endAt: 0, stop,
   };
 }
@@ -75,6 +80,21 @@ function begin(): void {
   game.phase = 'playing';
   game.controls.enabled = true;
   game.controls.select(game.match.squads[0].map((s) => s.id));
+}
+
+function replaceGeneral(): string {
+  const won = game.match.winner === 0;
+  losses = won || !sharp ? 0 : losses + 1;
+  if (won && !sharp) {
+    sharp = true;
+    return `${COUNTRY[1]} has replaced its general with one who has read the manual.`;
+  }
+  if (losses >= 2) {
+    sharp = false;
+    losses = 0;
+    return `The ${COUNTRY[1]} general has been promoted to a desk. The old one is back.`;
+  }
+  return sharp ? `The ${COUNTRY[1]} general is staying. He has asked for a bigger chair.` : `The ${COUNTRY[1]} general is staying. He has not read the manual.`;
 }
 
 function again(): void {
@@ -106,7 +126,7 @@ function draw(dt: number): void {
   game.ground.update(dt, time);
   game.extras.update(dt, time);
   game.hud.update(stage!, game.phase === 'playing', paused);
-  if (game.endAt && time > game.endAt) { game.endAt = 0; showEnd(game.match, again); }
+  if (game.endAt && time > game.endAt) { game.endAt = 0; showEnd(game.match, replaceGeneral(), again); }
   stage!.renderer.render(stage!.scene, stage!.camera);
 }
 
@@ -142,7 +162,7 @@ function frame(now: number): void {
 }
 
 game = build();
-showIntro(begin);
+showIntro(TOUCH, begin);
 requestAnimationFrame(frame);
 
 /** For the picture and timing tools: take the clock and move it by hand. */

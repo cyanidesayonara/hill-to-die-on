@@ -9,8 +9,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const url = `file://${resolve(import.meta.dirname, '../dist/index.html')}?seed=5`;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems: string[] = [];
-async function open() {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+async function open(screen: object = { viewport: { width: 1280, height: 720 } }) {
+  const page = await browser.newPage(screen);
   page.on('pageerror', (e: Error) => problems.push(`page error: ${e.message}`));
   page.on('request', (r: { url(): string }) => { if (!/^(file|data|blob):/.test(r.url())) problems.push(`asked the network for ${r.url()}`); });
   await page.goto(url);
@@ -102,12 +102,16 @@ async function orders(): Promise<void> {
   p = await spot(1, 3);
   await page.mouse.click(p.x, p.y, { button: 'right' });
   await pass(0.1);
-  check('right click on opponents shoves them', (await look()).orders[3] === 'push' && (await look()).chase === 1);
+  check('right click on opponents sends slingers near enough to throw', (await look()).orders[3] !== 'push' && (await look()).chase === 1);
+  await page.keyboard.press('3');
+  await page.mouse.click(p.x, p.y, { button: 'right' });
+  await pass(0.1);
+  check('and everyone else to shove', (await look()).orders[2] === 'push' && (await look()).chase === 2);
   await pass(4);
-  check('and keeps after them', (await look()).chase === 1);
+  check('and they keep after them', (await look()).chase === 2);
   await page.keyboard.press('w');
   await pass(0.1);
-  check('until told to stop', (await look()).chase === 0 && (await look()).orders[3] === 'hold');
+  check('until told to stop', (await look()).chase === 1 && (await look()).orders[2] === 'hold');
 
   await page.keyboard.press('p');
   await pass(0);
@@ -117,6 +121,61 @@ async function orders(): Promise<void> {
   const zoomed = await page.evaluate('hill.stage.want.zoom');
   await page.mouse.wheel(0, -300);
   check('the wheel looks closer', (await page.evaluate('hill.stage.want.zoom')) < zoomed);
+}
+
+/** The same orders with fingers, on a screen the size of a phone. */
+async function fingers(): Promise<void> {
+  const page = await open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  const cdp = await page.context().newCDPSession(page);
+  type P = { x: number; y: number };
+  const touch = (type: string, points: P[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) });
+  const drag = async (a: P, b: P) => {
+    await touch('touchStart', [a]);
+    for (let i = 1; i <= 4; i++) await touch('touchMove', [{ x: a.x + ((b.x - a.x) * i) / 4, y: a.y + ((b.y - a.y) * i) / 4 }]);
+    await touch('touchEnd', []);
+  };
+  const tap = async (p: P) => { await touch('touchStart', [p]); await touch('touchEnd', []); };
+  const pass = (seconds: number) => page.evaluate((s: number) => { (window as any).hill.run(s); (window as any).hill.draw(1 / 60); }, seconds);
+  const spot = (side: number, squad: number): Promise<P> => page.evaluate(([a, b]: number[]) => {
+    const h = (window as any).hill;
+    const f = h.game.match.fighters.find((q: any) => q.side === a && q.squad === b && q.state === 'up');
+    return h.stage.screen(f.x, f.z, 0.8);
+  }, [side, squad]);
+  const ground = (x: number, z: number): Promise<P> => page.evaluate(([a, b]: number[]) => (window as any).hill.stage.screen(a, b, 0), [x, z]);
+  const state = () => page.evaluate(() => {
+    const g = (window as any).hill.game;
+    const s = g.match.squads[0];
+    return { selected: [...g.controls.selected].sort().join(), orders: s.map((q: any) => q.order), files: s.map((q: any) => q.files), chase: g.controls.chase.size, zoom: (window as any).hill.stage.want.zoom };
+  });
+  await pass(0);
+  const box = await page.locator('.go').boundingBox();
+  check('phone: the start button is on the screen', box !== null && box.y + box.height <= 390);
+  await page.tap('.go');
+  await pass(0.1);
+  await tap(await spot(0, 1));
+  check('phone: a tap chooses a squad', (await state()).selected === '1');
+  await drag(await spot(0, 2), await ground(-3, 14));
+  await pass(0.1);
+  check('phone: dragging a squad sends it', (await state()).selected === '2' && (await state()).orders[2] === 'go');
+  await drag(await spot(0, 1), await spot(1, 1));
+  await pass(0.1);
+  check('phone: dragging onto opponents goes for them', (await state()).orders[1] === 'push' && (await state()).chase === 1);
+  await tap(await spot(0, 2));
+  await drag(await ground(-4, 9), await ground(-4, 18));
+  await pass(0.1);
+  check(`phone: a line on the ground is a line to stand on (${(await state()).files[2]} wide)`, (await state()).files[2] >= 6);
+  await page.tap('#squads .all');
+  check('phone: the All button chooses all', (await state()).selected === '0,1,2,3');
+  await page.tap('#orders button:nth-child(3)');
+  await pass(0.05);
+  check('phone: the order buttons work', (await state()).orders.every((o: string) => o === 'brace'));
+  const zoom = (await state()).zoom;
+  await touch('touchStart', [{ x: 380, y: 200 }, { x: 460, y: 200 }]);
+  for (let i = 1; i <= 4; i++) await touch('touchMove', [{ x: 380 - i * 20, y: 200 }, { x: 460 + i * 20, y: 200 }]);
+  await touch('touchEnd', []);
+  await pass(0.05);
+  const after = await state();
+  check('phone: two fingers look closer and order nothing', after.zoom < zoom * 0.7 && after.orders.every((o: string) => o === 'brace') && after.selected === '0,1,2,3');
 }
 
 /** The end of a match, and the next one, and the one after that. */
@@ -149,7 +208,7 @@ async function goAgain(): Promise<void> {
     later.things === first.things && later.geometries <= first.geometries + 1);
 }
 
-await Promise.all([orders(), goAgain()]);
+await Promise.all([orders(), goAgain(), fingers()]);
 await browser.close();
 if (problems.length) { console.log(`\n${problems.length} problems:\n${problems.join('\n')}`); process.exit(1); }
 console.log('\nEverything arrives, and the page never touches the network.');

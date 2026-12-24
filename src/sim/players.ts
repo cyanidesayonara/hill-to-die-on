@@ -1,5 +1,5 @@
 import type { Arm, Match, Side, Squad } from './match.ts';
-import { FIELD_Z } from './tuning.ts';
+import { FIELD_Z, POST_LIMIT, SQUADS } from './tuning.ts';
 
 /**
  * Scripted players for tests. They give orders through Match.command like the
@@ -92,6 +92,29 @@ export function nearestFoe(m: Match, s: Squad, taste = 0): { squad: Squad; d: nu
   return best;
 }
 
+/** Each squad has a stretch of the slope to look after. */
+export const lane = (id: number): number => FIELD_Z * ((id + 0.5) / SQUADS);
+
+/** Meters. Wider, and squads leave their stretch to join the heap. Narrower,
+ *  and they walk past people who then hit them in the back. */
+const MINE = { near: 5, band: 3.5 };
+
+/** Is anybody near enough, or in this squad's own stretch, to be its business? */
+export function business(m: Match, s: Squad): boolean {
+  return m.squads[s.side === 0 ? 1 : 0].some((o) => o.up > 0
+    && (Math.hypot(o.mx - s.mx, o.mz - s.mz) < MINE.near || Math.abs(o.mz - lane(s.id)) < MINE.band));
+}
+
+/** Carry the border forward where nobody is in the way. The border is what
+ *  counts, and a heap in one place leaves the rest of it for free. */
+export function stroll(m: Match, s: Squad): void {
+  const home = s.side === 0 ? -1 : 1;
+  const z = lane(s.id);
+  const x = Math.max(-POST_LIMIT, Math.min(POST_LIMIT, m.borderAt(z) - home * 3));
+  // With a direction given this ends a push, so they walk and do not wrestle.
+  m.command(s.side, { squads: [s.id], kind: 'go', x, z, fx: -home, fz: 0 });
+}
+
 /** Seconds a squad needs to walk to the crest. */
 const OPENING = 5;
 /** Meters the plan goes out of its way for a better match. Without it the plan
@@ -115,9 +138,9 @@ export function oneUp(m: Match, side: Side, crest = 0.5): void {
 }
 
 /**
- * The simple plan: open one stretch up, then shove whoever is near,
- * a little rather the right ones, dig in
- * only against the wrong opponents and catch breath when nobody is close.
+ * The simple plan: open one stretch up, then shove whoever is near and rather
+ * the right ones, dig in only against the wrong ones, catch breath when nobody
+ * is close and walk the border forward where nobody is in the way.
  */
 export const plan = (): Player => {
   let opened = false;
@@ -131,6 +154,7 @@ export const plan = (): Player => {
         if (s.order !== kind) m.command(side, { squads: [s.id], kind });
       };
       if (foe.d > 6 && s.stamina < 0.5) { order('hold'); continue; }
+      if (s.arm !== 'sling' && !business(m, s)) { stroll(m, s); continue; }
       const wrong = (MATCHUP[s.arm][foe.squad.arm] ?? 0) < 0 && foe.squad.order === 'push';
       if (foe.d < 5 && wrong && (s.contact || !below(m, s, foe.squad))) order('brace');
       else shoveAt(m, s, foe.squad);

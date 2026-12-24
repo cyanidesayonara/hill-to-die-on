@@ -11,7 +11,7 @@ export const LINES = {
   opening: [
     'Live from the hill: {us} and {them} open talks. The talks are mostly leaning.',
     'Both governments confirm the hill is worthless and theirs.',
-    'Weapons are banned under the treaty. The treaty says nothing about shoving.',
+    'Weapons are banned under the treaty. The mallets are described as furniture.',
   ],
   gain: [
     '{us} ministry: the new gravel has always been ours, since just now.',
@@ -32,6 +32,9 @@ export const LINES = {
     'Slow motion replay after the break. Then the same replay from below.',
     '{us} general has asked gravity for an apology.',
     'Ratings are up. The man on screen is on his way down.',
+    '{us} ministry: that was a stick, not a weapon. It was on a walk.',
+    'Both generals agree the mallet is a purely defensive cushion.',
+    '{us} embassy returns a stone and asks for the receipt.',
   ],
   hats: [
     '{us} hat ministry insists there is no hat shortage.',

@@ -58,3 +58,15 @@ it('nobody is thrown across the hill by a blow', () => {
   }
   expect(blows).toBeGreaterThan(50);
 });
+
+it('a squad with nobody left gathers on its own stretch, not where it lost', () => {
+  const m = new Match({ seed: 3 });
+  const low = m.squads[0][2]!;
+  const own = low.z;
+  low.z = 2;
+  low.mz = 2;
+  for (const f of m.fighters) if (f.side === 0 && f.squad === 2) f.state = 'back';
+  m.step();
+  expect(low.up).toBe(0);
+  expect(Math.abs(low.z - own)).toBeLessThan(0.01);
+});

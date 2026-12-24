@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import type { Fighter, Match, Side } from '../sim/match.ts';
+import type { Arm, Fighter, Match, Side } from '../sim/match.ts';
 import { paint } from './ground.ts';
 import { COAT, COAT_LIGHT, HAT, SKIN, TROUSERS } from './look.ts';
+import { newGrip, swing as swingArms, weaponShape, type Grip } from './weapons.ts';
 
 /** Bigger than the bodies the match counts, so faces read from the camera.
  *  Shoulders overlap a little in a crush, which is what a crush looks like. */
@@ -96,10 +97,13 @@ interface Pose {
   yaw: number; pitch: number; sway: number; crouch: number;
   armL: number; armR: number; spread: number; head: number;
   step: number; spin: number; axis: number; tired: number;
+  /** Knocked back by a blow, 1 and falling. */
+  jolt: number;
+  grip: Grip;
 }
 
 interface FlyingHat { side: Side; x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; vr: number; still: boolean }
-interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number }
+interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; star: boolean }
 
 const lerpAngle = (a: number, b: number, k: number) => {
   let d = (b - a) % (Math.PI * 2);
@@ -113,6 +117,11 @@ export class Crowd {
   private readonly poses: Pose[];
   private readonly parts: { body: THREE.InstancedMesh; head: THREE.InstancedMesh; hat: THREE.InstancedMesh; arm: THREE.InstancedMesh; leg: THREE.InstancedMesh }[] = [];
   private readonly index: number[] = [];
+  private readonly weapons: { mesh: THREE.InstancedMesh; side: Side; arm: Arm }[] = [];
+  /** Which weapon mesh a fighter's is in, and where. */
+  private readonly carries: { mesh: THREE.InstancedMesh; at: number }[] = [];
+  private readonly stones: THREE.InstancedMesh;
+  private readonly stars: THREE.InstancedMesh;
   private readonly hats: FlyingHat[] = [];
   private readonly puffs: Puff[] = [];
   private readonly puffMesh: THREE.InstancedMesh;
@@ -160,17 +169,27 @@ export class Crowd {
         set.arm.setColorAt(i * 2 + 1, this.c);
       });
       this.parts.push(set);
+      for (const arm of ['shield', 'pole', 'mallet', 'sling'] as const) {
+        const hands = mine.filter((f) => f.arm === arm);
+        if (hands.length === 0) continue;
+        const mesh = make(weaponShape(arm, side), hands.length);
+        hands.forEach((f, i) => { this.carries[f.id] = { mesh, at: i }; });
+        this.weapons.push({ mesh, side, arm });
+      }
     }
     this.poses = match.fighters.map((f) => ({
       x: f.x, z: f.z, px: f.x, pz: f.z, yaw: Math.atan2(f.fx, -f.fz),
       pitch: 0, sway: 0, crouch: 0, armL: 0, armR: 0, spread: 0.15, head: 0,
-      step: f.id * 1.7, spin: 0, axis: 0, tired: 0,
+      step: f.id * 1.7, spin: 0, axis: 0, tired: 0, jolt: 0, grip: newGrip(),
     }));
     const flat = (color: number) => new THREE.MeshLambertMaterial({ color });
     this.puffMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), flat(0xe6dcc8), 180);
     this.gloom = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.15, 1), flat(0x3d3d46), n * 3);
     this.sweat = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 6, 5), flat(0x9fd8f5), n * 2);
-    for (const mesh of [this.puffMesh, this.gloom, this.sweat]) {
+    this.stones = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.17, 0), flat(0x6d6a66), 64);
+    this.stones.castShadow = true;
+    this.stars = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: 0xffd84a }), 180);
+    for (const mesh of [this.puffMesh, this.gloom, this.sweat, this.stones, this.stars]) {
       mesh.frustumCulled = false;
       scene.add(mesh);
     }
@@ -184,6 +203,13 @@ export class Crowd {
   /** Reacts to what happened in one step. */
   react(): void {
     for (const e of this.match.events) {
+      if (e.kind === 'blow') {
+        const y = this.match.terrain.height(e.x, e.z);
+        this.poses[e.id]!.jolt = e.blocked ? 0.25 : 1;
+        // Stars for a blow that got through, a bit of dust for one that did not.
+        if (e.blocked) this.puff(e.x, y + 1.1, e.z, 0.12, 1);
+        else for (let i = 0; i < (e.arm === 'mallet' ? 6 : 3); i++) this.puff(e.x, y + 1.5, e.z, e.arm === 'mallet' ? 0.2 : 0.15, 3.2, true);
+      }
       if (e.kind !== 'topple' && e.kind !== 'faceplant') continue;
       const f = this.match.fighters[e.id]!;
       const y = this.match.terrain.height(f.x, f.z);
@@ -199,11 +225,11 @@ export class Crowd {
     }
   }
 
-  private puff(x: number, y: number, z: number, size: number, speed: number): void {
+  private puff(x: number, y: number, z: number, size: number, speed: number, star = false): void {
     const a = Math.random() * 6.3;
     this.puffs[this.nextPuff] = {
       x, y, z, vx: Math.cos(a) * speed * Math.random(), vy: 0.6 + Math.random() * speed * 0.5, vz: Math.sin(a) * speed * Math.random(),
-      age: 0, life: 0.5 + Math.random() * 0.5, size: size * (0.6 + Math.random() * 0.8),
+      age: 0, life: 0.5 + Math.random() * 0.5, size: size * (0.6 + Math.random() * 0.8), star,
     };
     this.nextPuff = (this.nextPuff + 1) % 180;
   }
@@ -266,6 +292,8 @@ export class Crowd {
     this.sweat.instanceMatrix.needsUpdate = true;
     this.updateHats(dt);
     this.updatePuffs(dt);
+    this.updateStones();
+    for (const w of this.weapons) w.mesh.instanceMatrix.needsUpdate = true;
     for (const set of this.parts) {
       for (const mesh of Object.values(set)) {
         mesh.instanceMatrix.needsUpdate = true;
@@ -298,9 +326,18 @@ export class Crowd {
       } else if (squad.order === 'brace') {
         pitch = 0.5; crouch = 0.75; armL = armR = -1.25; spread = 0.3; head = -0.3;
       } else if (touch) { armL = armR = -1.3; pitch = 0.12; }
-      if (f.balance < 0.75) {
+      const body = swingArms(p.grip, f, this.match, dt);
+      if (f.arm === 'pole' || f.arm === 'mallet') {
+        // Both hands on it. The body goes along with the blow.
+        armL = armR = p.grip.angle;
+        spread = -0.28;
+        pitch = Math.min(pitch, 0.3) + body;
+      } else if (f.arm === 'sling') { armR = p.grip.angle; pitch += body; }
+      else if (f.arm === 'shield') { armL = -1.35; spread = 0; if (!shove && !touch) pitch = Math.min(pitch, 0.1); }
+      pitch -= p.jolt * 0.45;
+      if (f.balance < 0.45) {
         // Going, going. Arms round and round, weight on the heels.
-        const w = (0.75 - f.balance) / 0.75;
+        const w = (0.45 - f.balance) / 0.45;
         pitch = pitch * (1 - w) - 0.55 * w;
         sway = Math.sin(time * 9 + f.id) * 0.3 * w;
         armL = -time * 15; armR = -time * 15 + Math.PI;
@@ -320,7 +357,8 @@ export class Crowd {
       const rise = Math.max(0, f.since - f.until + 0.4) / 0.4;
       pitch = 1.5 * down * (1 - rise * 0.8); armL = armR = -2.7; spread = 0.5; head = -0.4;
     }
-    const wind = f.state === 'up' && f.balance < 0.75;
+    const wind = f.state === 'up' && (f.balance < 0.45 || p.grip.follow > 0 || f.swing >= 0);
+    p.jolt *= Math.exp(-dt * 7);
     p.pitch += (pitch - p.pitch) * (f.state === 'flat' ? 1 : k);
     p.sway += (sway - p.sway) * k;
     p.crouch += (crouch - p.crouch) * k;
@@ -379,6 +417,18 @@ export class Crowd {
     const shoulder = square ? 0.5 : 0.46;
     part(set.arm, i * 2, shoulder, 0.6, 0.02, p.armL, 0, p.spread);
     part(set.arm, i * 2 + 1, -shoulder, 0.6, 0.02, p.armR, 0, -p.spread);
+    const held = this.carries[f.id];
+    if (held) {
+      const g = p.grip;
+      if (f.state === 'sulk') part(held.mesh, held.at, f.arm === 'shield' ? 0 : 0.7, f.arm === 'shield' ? 0.35 : 0, f.arm === 'shield' ? -0.5 : 0.9, f.arm === 'shield' ? -0.2 : 1.5, 0, 0);
+      else if (f.arm === 'shield') part(held.mesh, held.at, 0, 0.42, 0.62, 0, 0, 0);
+      else if (f.arm === 'sling') part(held.mesh, held.at, -shoulder, 0.6, 0.02, p.armR, 0, -p.spread);
+      else {
+        const angle = f.state === 'up' ? g.angle : f.state === 'back' ? -2.7 : p.armR;
+        const far = g.thrust;
+        part(held.mesh, held.at, f.state === 'back' ? 0.35 : 0, 0.6 - Math.cos(angle) * far, 0.05 - Math.sin(angle) * far, angle, 0, 0);
+      }
+    }
     let a: number, b: number, wide = 0.05;
     if (f.state === 'sulk') { a = b = -1.45; wide = 0.25; }
     else if (f.state === 'flat') { a = b = 0.1; }
@@ -428,8 +478,26 @@ export class Crowd {
     this.hatMeshes.forEach((m, i) => { m.count = n[i]!; m.instanceMatrix.needsUpdate = true; });
   }
 
+  /** Stones fly high enough to be followed by eye. */
+  private updateStones(): void {
+    let n = 0;
+    for (const s of this.match.stones) {
+      const t = Math.min(1, (this.match.time - s.from) / (s.at - s.from));
+      const x = s.x0 + (s.x - s.x0) * t;
+      const z = s.z0 + (s.z - s.z0) * t;
+      const y0 = this.match.terrain.height(s.x0, s.z0) + 1.7;
+      const y1 = this.match.terrain.height(s.x, s.z) + 1.3;
+      const far = Math.hypot(s.x - s.x0, s.z - s.z0);
+      this.m.makeRotationX(t * 14).setPosition(x, y0 + (y1 - y0) * t + 4 * t * (1 - t) * far * 0.28, -z);
+      if (n < 64) this.stones.setMatrixAt(n++, this.m);
+    }
+    this.stones.count = n;
+    this.stones.instanceMatrix.needsUpdate = true;
+  }
+
   private updatePuffs(dt: number): void {
     let n = 0;
+    let stars = 0;
     for (const p of this.puffs) {
       if (!p || p.age > p.life) continue;
       p.age += dt;
@@ -438,8 +506,11 @@ export class Crowd {
       const t = p.age / p.life;
       const size = p.size * Math.sin(Math.min(1, t * 1.15 + 0.12) * Math.PI);
       this.m.makeScale(size, size, size).setPosition(p.x, p.y, -p.z);
-      this.puffMesh.setMatrixAt(n++, this.m);
+      if (p.star) this.stars.setMatrixAt(stars++, this.m);
+      else this.puffMesh.setMatrixAt(n++, this.m);
     }
+    this.stars.count = stars;
+    this.stars.instanceMatrix.needsUpdate = true;
     this.puffMesh.count = n;
     this.puffMesh.instanceMatrix.needsUpdate = true;
   }
