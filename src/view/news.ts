@@ -34,6 +34,8 @@ export const LINES = {
     'Ratings are up. The man on screen is on his way down.',
     '{us} ministry: that was a stick, not a weapon. It was on a walk.',
     'Both generals agree the mallet is a purely defensive cushion.',
+    '{us} ministry: the pony acted alone.',
+    'The thrower is agricultural, says {us}. It is sowing gravel.',
     '{us} embassy returns a stone and asks for the receipt.',
   ],
   hats: [
@@ -42,6 +44,7 @@ export const LINES = {
   ],
   quiet: [
     'Our border expert: it is a very nice pebble.',
+    '{us} general promotes a pony. It outranks him in every photograph.',
     'Nothing is happening. We will stay with it.',
     'Both generals agree that the other general started it.',
   ],

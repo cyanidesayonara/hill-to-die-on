@@ -27,7 +27,7 @@ describe('the hill', () => {
 describe('a match', () => {
   it('plays out the same from the same seed', () => {
     const run = () => {
-      const m = play(new Match({ seed: 42, seconds: 60 }), plan(), opponent(42));
+      const m = play(new Match({ seed: 42, seconds: 60 }), plan(), opponent());
       return [m.gained, ...m.fighters.flatMap((f) => [f.x, f.z, f.stamina])];
     };
     expect(run()).toEqual(run());
@@ -41,8 +41,8 @@ describe('a match', () => {
   // Every fighter is watched on every step, whoever is playing.
   for (const [name, left, right] of [
     ['charge v charge', charge, charge],
-    ['plan v computer', plan, () => opponent(5)],
-    ['idle v computer', idle, () => opponent(6)],
+    ['plan v computer', plan, opponent],
+    ['idle v computer', idle, opponent],
   ] as const) {
     it(`ends on time with everybody on the hill and nobody stuck: ${name}`, () => {
       for (const seed of [3, 4]) {

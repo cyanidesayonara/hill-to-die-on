@@ -41,7 +41,7 @@ Readable first: from the commanding view it must be clear who is winning, who is
 3. Did you laugh, and at what?
 4. Do you want another go?
 
-To try: send every squad straight ahead first. In the next match, walk each squad to the ridge along its own ledge, brace when they push and push when their faces are red.
+To try: send every squad straight ahead first. In the next match, walk each squad to the ridge along its own ledge, send the riders at slings or mallets, keep poles for their riders and step out of every red ring.
 
 ### What Santtu said
 
@@ -50,11 +50,11 @@ To try: send every squad straight ahead first. In the next match, walk each squa
 
 ## What was built, 2026-12-24
 
-Four squads of eight on each side, which is 32. Orders are push, hold, brace and fall back, plus walking and drawing the line a squad stands on. Nothing in the rules counts ranks: each fighter is a body with legs of limited strength, and a push travels through the crowd.
+Four squads of eight on foot on each side, four riders and a crew of four, which is 40. Orders are push, hold, brace and fall back, plus walking and drawing the line a squad stands on. Nothing in the rules counts ranks: each fighter is a body with legs of limited strength, and a push travels through the crowd.
 
 ### Who carries what
 
-Both countries have the same four squads, from the bottom of the slope to the top.
+Both countries have the same six squads. The first four stand in line, from the bottom of the slope to the top. Riders and the thrower wait behind them.
 
 | Squad | Does | Beats | Loses to |
 |---|---|---|---|
@@ -62,8 +62,10 @@ Both countries have the same four squads, from the bottom of the slope to the to
 | Poles, long bamboo | Pokes from out of reach and spoils swings | Mallets | Shields |
 | Mallets, big padded heads | One slow swing, takes two people | Shields | Poles |
 | Slings | Throws stones up to 13 m | Anyone slow without a shield, from afar | Anyone who gets close |
+| Riders, on ponies | Twice as fast on a ledge, no use on rock. Bowl people over on arrival, then get stuck in the crowd | Slings, the thrower, shields and mallets that are not ready | Poles |
+| The thrower, a beam and four people who pull | Throws a sack of gravel every 9 seconds, up to 21 m. A red ring shows where it comes down | Whoever has dug in | Riders, anyone within 4 m and whoever steps aside |
 
-A hit costs balance and nothing else. Whoever runs out of balance rolls down the hill, sulks and walks back. In 24 meetings of one squad against one, the loser of each pairing in the triangle fell about 14 times and the winner 1 to 3 times.
+A hit costs balance and nothing else. Whoever runs out of balance rolls down the hill, sulks and walks back. In 24 meetings of one squad against one, the loser of each pairing in the triangle fell about 14 times and the winner 1 to 3 times. When riders arrive, about five people on foot fall in the first four seconds and no riders or one. Against poles it is three riders and nobody else.
 
 What orders do, with bare hands: push beats hold, brace beats push, fresh beats tired, deep beats wide, downhill beats uphill, and stepping back from a hard push drops the pushers on their faces.
 
@@ -79,10 +81,14 @@ What orders do, with bare hands: push beats hold, brace beats push, fresh beats 
 - **The computer does not double up.** If one squad has an opponent in hand, the next one walks the border forward somewhere else.
 - **Nobody slides without help.** On the first steep hill, 0.27 everywhere, every fight slid to the foot and stayed there, and it was made gentler. The mountain is steeper than that, and it works because whoever is not being shoved keeps their footing and because the ledges lean back.
 - **Falling is not a rest.** Rolling down used to refill more breath than resting did.
-- **Four generals, each better than the last.** The first only knows how to charge. Beat him and the next one comes: one who thinks but ignores what squads carry, one who plays the scripted plan slowly and without patience, and one who plays all of it. Lose twice and the one before is back. This is the difficulty setting, without a menu. It was two generals, but on the mountain the first beat a charge 39 to 1, which is no welcome for someone new, and the second beat the first 40 to 0.
+- **Riders and a thrower came on top of the four squads.** They are what the scripts needed to have more than one good idea. Nothing ever happens to a pony: when its rider falls off, it stops for grass until he is back. A crew that is chased off walks back to its machine before it does anything else.
+- **Patience is not the answer to everything any more.** Digging in until they tire and then shoving used to beat the same plan without it 29 to 0. Sacks are twice as hard on whoever has dug in, and now it is 27 to 28. What decides is looking up: a plan that steps out of the red rings beats one that does not 39 to 1.
+- **Four generals, each better than the last.** The first only knows how to charge, and keeps his riders for the parade. Beat him and the next one comes: one who thinks but ignores what squads carry, one who plays the scripted plan slowly, without patience and without looking up, and one who plays all of it. Lose twice and the one before is back. This is the difficulty setting, without a menu. It was two generals, but on the mountain the first beat a charge 39 to 1, which is no welcome for someone new, and the second beat the first 40 to 0.
 - **Added, small:** contour lines, generals in armchairs, a television crew and one line of news at a time. They change nothing in the match.
 
-Tried and dropped: a squad with one person left ran home and took no orders. Losing became the quickest way to a fresh squad, and the plan's lead over a charge shrank from 26 to 3 to 17 to 11. Also tried and dropped: tired people falling over more easily. It took the value out of planning and did not loosen the crowd. And a pause for breath when both sides of a fight were tired: all the squads came back at the same moment and made a bigger crowd.
+Tried and dropped, with the riders: riding round the end of the line along the gullies to come from behind. It took so long that riders who stood still all match did as well. Riders that were heavy instead of fast, too: four of them won against everybody, braced poles included, and the gallop did not matter.
+
+Tried and dropped, before: a squad with one person left ran home and took no orders. Losing became the quickest way to a fresh squad, and the plan's lead over a charge shrank from 26 to 3 to 17 to 11. Also tried and dropped: tired people falling over more easily. It took the value out of planning and did not loosen the crowd. And a pause for breath when both sides of a fight were tired: all the squads came back at the same moment and made a bigger crowd.
 
 ### Measured
 
@@ -90,34 +96,35 @@ Meters are the average along the border. Every row is 40 matches, from `npm run 
 
 | Left against right | Ground | Left wins | Right wins | Average gain |
 |---|---|---|---|---|
-| Charge against charge | flat | 14 | 24 | -0.9 m |
-| Charge against charge | hill | 22 | 15 | 0.6 m |
-| Charge uphill against charge downhill | ramp | 0 | 40 | -14.7 m |
-| Plan against charge | flat | 40 | 0 | 7.9 m |
-| Charge against plan | flat | 0 | 39 | -8.8 m |
-| Plan against charge | hill | 40 | 0 | 7.5 m |
-| Charge against plan | hill | 0 | 40 | -7.6 m |
-| Second general against charge | hill | 39 | 1 | 6.6 m |
-| Charge against second general | hill | 2 | 37 | -6.4 m |
-| Plan against second general | hill | 40 | 0 | 7.8 m |
-| Second general against plan | hill | 0 | 40 | -8.0 m |
-| Digging in all match against second general | hill | 0 | 40 | -5.6 m |
+| Charge against charge | flat | 21 | 14 | 1.3 m |
+| Charge against charge | hill | 21 | 18 | 0.6 m |
+| Charge uphill against charge downhill | ramp | 0 | 40 | -14.6 m |
+| Plan against charge | flat | 28 | 11 | 3.2 m |
+| Charge against plan | flat | 12 | 27 | -2.5 m |
+| Plan against charge | hill | 39 | 0 | 6.2 m |
+| Charge against plan | hill | 4 | 33 | -5.1 m |
+| Second general against charge | hill | 24 | 14 | 2.9 m |
+| Charge against second general | hill | 14 | 25 | -1.7 m |
+| Plan against second general | hill | 35 | 3 | 6.5 m |
+| Second general against plan | hill | 2 | 37 | -7.6 m |
+| Digging in all match against second general | hill | 0 | 40 | -12.2 m |
 
-- **The generals.** 60 matches each, half from either side: the second beats the first 59 to 0, the third beats the second 50 to 8 and the fourth beats the third 59 to 1. A test checks the order.
-- **Knots.** Share of everyone standing who is tangled up in a knot of three squads or more, in the last minute, in 12 matches against the second general: a plan 35% at first and 0.1% now, the second general 27% and 0.4%, a charge 24% and 2.3%. A test keeps it under 18%.
-- **Neither country is favored.** The plan against itself on the mountain: 520 to 523 in 1,070 fresh matches. Before a fix it was not fair: a charge against itself went 127 to 87. When two fighters stood in one column, the one with the lower number stepped to the squad's left, which is uphill for one country and downhill for the other. A test now plays two armies that are mirror images of each other and fails if they stop being that.
-- **The ground matters.** Holding your own ledge beats a charge 49 to 1. The best opening on the old hill, one stretch further up, only won 37 to 11 on the mountain, because it climbs a rock face first.
-- **The scripted plan:** walk everyone to the ridge along the ledge they start on. Then give every squad an opponent of its own, dig in until that one is clearly more tired and shove. Patience is the biggest part: the plan with it beat the plan without it 29 to 0. That may be too strong, see `docs/BACKLOG.md`.
+- **The generals.** 60 matches each, half from either side: the second beats the first 57 to 2, the third beats the second 40 to 19 and the fourth beats the third 55 to 4. A test checks the order. Charging at everybody beats the first one 34 to 4 in 40, so a beginner has a way in.
+- **Knots.** Measured before the riders came: share of everyone standing who is tangled up in a knot of three squads or more, in the last minute, in 12 matches against the second general: a plan 35% at first and 0.1% now, the second general 27% and 0.4%, a charge 24% and 2.3%. A test keeps it under 18%.
+- **Neither country is favored.** The plan against itself: 239 to 239 on the mountain in 510 fresh matches and 359 to 370 on flat ground in 800. A charge against itself: 57 to 56 on the mountain in 120. Before a fix it was not fair: a charge against itself went 127 to 87. When two fighters stood in one column, the one with the lower number stepped to the squad's left, which is uphill for one country and downhill for the other. A test now plays two armies that are mirror images of each other and fails if they stop being that.
+- **The ground matters.** Measured before the riders came: holding your own ledge beats a charge 49 to 1. The best opening on the old hill, one stretch further up, only won 37 to 11 on the mountain, because it climbs a rock face first.
+- **The scripted plan:** walk everyone to the ridge along the ledge they start on. Then give every squad an opponent of its own, dig in until that one is clearly more tired and shove. Riders go for whoever is near, busy and not a pole, back off and do it again. Whoever stands under a sack steps aside. Choosing whom the riders go for is worth something: the plan beat a charge 20 to 2 with it and 16 to 6 without, in 24 matches each.
 - Tests watch every fighter on every step of whole matches: nobody gets stuck, leaves the field or stays down too long, and every match ends on time.
-- With all 64 fighters in one heap, the rules take 0.10 ms a frame and the poses and page 0.28 ms, on a 4-core Intel Xeon server at 1920 x 1080. That picture is 71 draw calls and 390,000 triangles.
+- With 96 fighters on the field and most of them in one heap, the rules take 0.11 ms a frame and the poses and page 0.32 ms, on a 4-core Intel Xeon server at 1920 x 1080. A real match has 80 and is 78 draw calls and 480,000 triangles. Without riders and throwers it was 71 and 390,000.
 - A script played the built file with a real mouse and keyboard, and with touch on a screen of 844 x 390, in Chromium: every order arrives, replaying leaves nothing behind and the page never touches the network.
-- Pictures of the start, the clash, a topple, a roll, a sulk, a faceplant and the end were looked at, one without color, and one at phone size.
+- Pictures of the start, the clash, a topple, a roll, a sulk, a sack on its way, a pony without its rider and the end were looked at, one without color, and one at phone size.
 
 ### Not checked
 
 - **A person playing.** The computer was tuned against scripts, so it may be too easy or too hard. The steps between the generals are large for a script. For a person they may be too large or not there at all.
 - **A real phone or tablet.** Fingers and frame rate are only tried on an imitation.
 - **Frame rate on a real graphics card.** The machine that measured has none. Press F in the game to see the real number.
-- **Sound.** Nobody has heard it, the new blows and stones included.
+- **Sound.** Nobody has heard it, the new blows, stones, sacks and the creak of the beam included.
 - **Firefox, Safari, Windows and Mac.** Only Chromium on Linux was tried.
+- **Six squads in one pair of hands.** That is two more than before, and nobody has tried to keep up with them.
 - **Motion at full speed.** The animation was looked at frame by frame, not watched.

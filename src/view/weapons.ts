@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Arm, Fighter, Match, Side } from '../sim/match.ts';
+import type { Fighter, Match, Side } from '../sim/match.ts';
 import { ARMS } from '../sim/tuning.ts';
 import { paint } from './ground.ts';
 import { COAT, COAT_LIGHT } from './look.ts';
 
 /**
- * What the squads carry. Both countries have the same four things, round on
+ * What people on foot carry. Both countries have the same four things, round on
  * one side and square on the other, and far too big, because from above the
  * weapon is how a squad is told apart. The bad ends are padded.
  */
@@ -24,7 +24,7 @@ const part = (g: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0) => {
 
 /** Everything hangs down from the shoulder like an arm, so a weapon and the
  *  hands that hold it turn by the same angle. */
-export function weaponShape(arm: Exclude<Arm, 'none'>, side: Side): THREE.BufferGeometry {
+export function weaponShape(arm: 'shield' | 'pole' | 'mallet' | 'sling', side: Side): THREE.BufferGeometry {
   const round = side === 0;
   const stick = (r: number, l: number, y: number, c: number) =>
     part(round ? new THREE.CylinderGeometry(r, r, l, 8) : new THREE.BoxGeometry(r * 1.8, l, r * 1.8), c, 0, y, 0);

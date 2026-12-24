@@ -73,6 +73,15 @@ export class Sound {
     if (t === undefined || this.muted) return;
     for (const e of match.events) {
       if (e.kind === 'end') this.whistle();
+      if (e.kind === 'lob') {
+        // The beam creaks, the rope goes slack.
+        this.tone('sawtooth', 140, 70, 0.22, 0.07);
+        this.hiss(900, 0.45, 0.16);
+      }
+      if (e.kind === 'crash') {
+        this.tone('sine', 95, 38, 0.4, 0.6);
+        this.hiss(320, 0.5, 0.4);
+      }
       if (e.kind === 'throw' && t - this.lastBlow > 0.08) { this.lastBlow = t; this.hiss(1900, 0.12, 0.08); }
       if (e.kind === 'blow' && t - this.lastBlow > 0.07) {
         // Hollow for a pole, deep for a mallet, dull for a shield in the way.

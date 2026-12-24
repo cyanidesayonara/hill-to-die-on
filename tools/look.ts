@@ -32,7 +32,7 @@ async function film(seed: number, shots: Shot[], size = { width: 1600, height: 9
       const g = h.game;
       if (s.seconds) h.run(s.seconds);
       let who: any = null;
-      if (s.until === 'end') { h.run(400); for (let i = 0; i < 130; i++) h.draw(1 / 60); }
+      if (s.until === 'end') { h.run(400); for (let i = 0; i < 14; i++) h.draw(0.16); }
       else if (s.until) {
         for (let i = 0; i < 60 * 90 && !who; i++) {
           h.run(1 / 30);

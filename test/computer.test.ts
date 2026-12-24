@@ -4,16 +4,14 @@ import { charge, idle, plan } from '../src/sim/players.ts';
 import { wins } from './help/wins.ts';
 
 it('the computer beats a charge, and loses to a plan', () => {
-  let seed = 0;
-  const computer = () => opponent(seed++);
-  const c = wins(16, 'hill', charge, computer);
+  const c = wins(16, 'hill', charge, opponent);
   expect(c.right).toBeGreaterThan(c.left);
-  const p = wins(12, 'hill', plan, computer);
+  const p = wins(12, 'hill', plan, opponent);
   expect(p.left).toBeGreaterThan(p.right);
 });
 
 it('doing nothing loses', () => {
-  expect(wins(4, 'hill', idle, () => opponent(9)).right).toBe(4);
+  expect(wins(4, 'hill', idle, opponent).right).toBe(4);
 });
 
 it('shoving uphill is harder than shoving downhill', () => {

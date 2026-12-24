@@ -170,7 +170,7 @@ function setText(el: HTMLElement, text: string, span = false): void {
 /** Fingers and mice give the same orders in different ways. */
 const HOW = {
   mouse: [
-    ['Left click or drag', 'Choose squads. Keys 1 to 4, or 5 for all.'],
+    ['Left click or drag', 'Choose squads. Keys 1 to 6, or 7 for all.'],
     ['Right click', 'Walk there. On opponents: go and get them.'],
     ['Right drag', 'Draw the line they stand on. Short is deep, long is thin.'],
     ['Q W E R', 'Push, hold, brace, fall back.'],
@@ -193,9 +193,11 @@ export function showIntro(touch: boolean, go: () => void): void {
       <li>${sign('pole')}<b>Poles</b> beat mallets</li>
       <li>${sign('mallet')}<b>Mallets</b> beat shields</li>
       <li>${sign('sling')}<b>Slings</b> throw from afar, and fear company</li>
+      <li>${sign('pony')}<b>Riders</b> bowl people over, but not poles</li>
+      <li>${sign('thrower')}<b>The thrower</b> drops sacks on whoever stands still</li>
     </ul>
     <table>${HOW[touch ? 'touch' : 'mouse'].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
-    <p class="note">Red faces are tired. Gray rock is too steep to push up: hold your ledge and let them come.</p>
+    <p class="note">Red faces are tired. Gray rock is too steep to push up, and ponies will not try. A red ring on the ground is a sack on its way: step out of it.</p>
     <button class="go">Start the incident</button>`, go);
 }
 

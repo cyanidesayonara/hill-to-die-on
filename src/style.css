@@ -93,10 +93,16 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
 #paper blockquote { margin: 0 0 10px; font-size: 17px; line-height: 1.35; padding: 0; }
 #paper blockquote b { font-weight: normal; border-bottom: 1px solid var(--ink); }
 
-@media (max-width: 1180px) {
-  #squads button { min-width: 84px; padding: 8px 10px; }
-  #orders button { min-width: 88px; padding: 8px 10px; }
+/* Six squads and four orders need this much for all their words. */
+@media (max-width: 1540px) {
+  #squads button { min-width: 84px; padding: 10px; }
+  #orders button { min-width: 88px; padding: 10px; }
   #orders small { display: none; }
+}
+@media (max-width: 1180px) {
+  #squads button { min-width: 0; padding: 8px 9px; }
+  #squads strong span { display: none; }
+  #orders button { min-width: 0; padding: 8px 10px; }
   #top { grid-template-columns: 150px minmax(160px, 30vw) 150px; }
   .name { font-size: 15px; padding: 9px 10px; }
 }
@@ -139,6 +145,12 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
   .rack { font-size: 13px; gap: 4px 16px; }
   /* Always in sight, however short the page around the game makes it. */
   #paper .go { font-size: 16px; padding: 9px 20px; position: sticky; bottom: 0; display: block; margin-left: auto; }
+}
+
+/* The smallest phones. */
+@media (max-height: 520px) and (max-width: 720px) {
+  #squads button { min-width: 58px; padding: 5px 6px; }
+  #orders button { padding: 5px 9px; }
 }
 
 /* Held upright there is no room for a hill this wide. */

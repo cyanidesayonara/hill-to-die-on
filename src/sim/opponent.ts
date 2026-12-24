@@ -1,10 +1,9 @@
 import type { Match, Side, Squad } from './match.ts';
-import { below, business, every, lane, MATCHUP, nearestFoe, shoveAt, stroll, type Player } from './players.ts';
-import { makeRng } from './rng.ts';
+import { below, business, crew, every, lane, line, MATCHUP, nearestFoe, pairs, rides, shoveAt, stroll, type Player } from './players.ts';
 import { FIELD_X, FIELD_Z } from './tuning.ts';
 
 /** Seconds between looks at the field. A person needs about as long. */
-const THINK = 0.7;
+const THINK = 1;
 /** Meters to the nearest opponent before it dares to rest. */
 const PEACE = 6;
 /** Rest at this much stamina, come back at that much. */
@@ -17,14 +16,10 @@ const ABOVE = 2.2;
 const MEET = 0.5;
 /** Closer than this the squads are in each other's faces. */
 const CLOSE = 4.2;
-/** How much a squad minds leaving its own stretch of the slope. */
-const KEEP_LANE = 0.4;
 /** Seconds before anyone goes for a walk with the border. */
 const OPENING = 4.5;
 /** How much fresher it wants to be before it shoves into a shove. */
 const EDGE_NEEDED = 0.08;
-/** One squad is enough for another, down to this share of its number. */
-const ENOUGH = 0.3;
 /** Seconds it shoves at a braced squad before it tries something else. */
 const STUBBORN = 3;
 
@@ -33,20 +28,26 @@ const STUBBORN = 3;
  * player: it reads where squads stand, how tired they look and what they are
  * doing, and it gives orders no faster than a hand on a mouse.
  *
- * Its idea of war: answer the squad that is furthest over the line first,
- * arrive from above, dig in against a fresh shove, shove a tired one, go
- * round a dug-in one, and rest when nobody is close.
+ * Its idea of war: one opponent for every squad, arrive from above, dig in
+ * against a fresh shove, shove a tired one, go round a dug-in one, and rest
+ * when nobody is close. It used to send everyone at whoever was furthest over
+ * the line. With riders about that was 27 to 17 against a charge and this is
+ * 35 to 11.
  *
  * It pays no attention to what a squad carries when it picks who to fight.
  * That is why it is only the second of the generals in generals.ts.
  */
-export function opponent(seed: number): Player {
-  const rng = makeRng(seed ^ 0x51ed);
+export function opponent(): Player {
   const resting = new Set<number>();
   const stuck = new Map<number, number>();
+  const riders = rides();
   return every(THINK, (m, side) => {
     const home = side === 0 ? -1 : 1;
-    const mine = m.squads[side].filter((s) => s.up > 0);
+    const mine = line(m.squads[side]).filter((s) => s.up > 0);
+    for (const s of m.squads[side]) {
+      if (s.arm === 'pony') riders(m, s);
+      if (s.machine) crew(m, s);
+    }
     const free = new Set(mine);
 
     for (const s of mine) {
@@ -75,38 +76,13 @@ export function opponent(seed: number): Player {
     // Nobody in the way? Then take the border for a walk.
     if (m.time > OPENING) for (const s of free) if (s.arm !== 'sling' && !business(m, s)) { free.delete(s); stroll(m, s); }
 
-    // Who is furthest into our half? They get the nearest squad we have.
-    const foes = m.squads[side === 0 ? 1 : 0].filter((o) => o.up > 0);
-    const into = (o: Squad) => (o.mx - m.borderAt(o.mz)) * home;
-    foes.sort((a, b) => into(b) - into(a) || a.id - b.id);
-    let round = 0;
-    while (free.size > 0 && foes.length > 0 && round < 2) {
-      for (const foe of foes) {
-        let best: Squad | null = null;
-        let bestD = Infinity;
-        for (const s of free) {
-          const d = Math.hypot(s.mx - foe.mx, (s.mz - foe.mz) * 1.2) + Math.abs(lane(s.id) - foe.mz) * KEEP_LANE + rng() * 1.5;
-          if (d < bestD) { best = s; bestD = d; }
-        }
-        if (!best) break;
-        free.delete(best);
-        if (best.arm !== 'sling' && inHand(m, best, foe)) { stroll(m, best); continue; }
-        fight(m, side, best, foe, stuck);
-      }
-      round++;
-    }
-    // Nobody left to shove: walk the line forward.
+    // One opponent each, whoever is close, whatever they carry.
+    const given = pairs(m, side, 0);
     for (const s of free) {
-      m.command(side, { squads: [s.id], kind: 'go', x: m.borderAt(s.mz) - home * 5, z: s.mz, fx: -home, fz: 0 });
+      const foe = given.get(s) ?? nearestFoe(m, s)?.squad;
+      if (foe) fight(m, side, s, foe, stuck);
     }
   });
-}
-
-/** Does another squad of ours have that one in hand? Then whoever is still
- *  free takes the border for a walk, and does not make the heap bigger. */
-function inHand(m: Match, s: Squad, foe: Squad): boolean {
-  return !s.contact && m.squads[s.side].some((o) => o !== s && o.contact && o.up >= foe.up * ENOUGH
-    && Math.hypot(o.mx - foe.mx, o.mz - foe.mz) < CLOSE);
 }
 
 function fight(m: Match, side: Side, s: Squad, foe: Squad, stuck: Map<number, number>): void {

@@ -44,8 +44,8 @@ export const HOME_RISE_FROM = 14;
 export const STEP = 1 / 60;
 /** About three minutes, as in docs/PROTOTYPE.md. */
 export const MATCH_SECONDS = 180;
-/** Four squads: two to fight, one to go round, one to rest. Three left no
- *  reserve and five were too many to click. 32 a side is "about 30". */
+/** Four squads on foot, one for each ledge. The riders and the thrower come
+ *  on top: 40 a side. */
 export const SQUADS = 4;
 export const SQUAD_SIZE = 8;
 export const START_X = 9;
@@ -180,12 +180,76 @@ export const ARMS = {
   mallet: { reach: 1.5, every: 2.6, windup: 0.6, hit: 0.4, knock: 1.8, cost: 0.045, legs: 0.92 },
   /** Reach is how far a stone goes. */
   sling: { reach: 13, every: 2.8, windup: 0.5, hit: 0.4, knock: 0.8, cost: 0.012, legs: 0.8 },
+  /** All of it is in the gallop. Standing still it is a pony in a crowd. */
+  pony: { reach: 0, every: 0, windup: 0, hit: 0, knock: 0, cost: 0, legs: 0.45 },
+  /** The crew of the thrower. The machine has its own numbers below. */
+  thrower: { reach: 0, every: 0, windup: 0, hit: 0, knock: 0, cost: 0, legs: 0.8 },
 } as const;
 /** From the bottom of the slope to the top, the same on both sides, so each
  *  kind starts opposite its own and finding a better match takes a move. */
-export const RACK = ['shield', 'pole', 'mallet', 'sling'] as const;
+export const RACK = ['shield', 'pole', 'mallet', 'sling', 'pony', 'thrower'] as const;
+/** size: how many in the squad. radius and mass: how big a body, where a
+ *  pony counts together with its rider. space: meters from one to the next, a little
+ *  more than two bodies touching, so nobody pushes their own squad.
+ *  speed: against somebody on foot. */
+const ON_FOOT = { size: SQUAD_SIZE, radius: RADIUS, mass: 1, space: 0.92, speed: 1 } as const;
+export const BUILD = {
+  none: ON_FOOT, shield: ON_FOOT, pole: ON_FOOT, mallet: ON_FOOT, sling: ON_FOOT,
+  pony: { size: 4, radius: 0.62, mass: 1.3, space: 1.45, speed: 2 },
+  /** Four pull it, two by two, with the machine between them. */
+  thrower: { size: 4, radius: RADIUS, mass: 1, space: 1.9, speed: 0.55 },
+} as const;
+/** Riders and the thrower wait behind the line, on the two middle ledges. */
+export const REAR_X = 14.5;
+
+/** Speed a pony loses per unit of grade, above a grade it does not mind.
+ *  Ledges and gullies are under 0.5 and rock faces over 0.75, so ledges are
+ *  for galloping, gullies are the way up and rock is for people. */
+export const PONY_FINE = 0.4;
+export const PONY_ROCK = 2.5;
+export const PONY_LEAST = 0.15;
+/** Closing speed from which a pony bowls people over, and how hard. The
+ *  legs of a pony are weak in ARMS, because strong ones won against everyone,
+ *  braced poles included, at a walk. */
+export const GALLOP = 1.8;
+export const TRAMPLE = 12;
+/** What is left of it against a front that has dug in, and what comes back
+ *  to the rider. Poles are what stops ponies. */
+export const TRAMPLE_BRACED = 0.25;
+export const THROWN_OFF = 10;
+export const THROWN_OFF_POLE = 3;
+/** Blows from a pole count this much more on a rider. */
+export const POKED_OFF = 2.2;
+
+/**
+ * The thrower: a beam, a rope and four people who pull. It throws sacks of
+ * gravel, slowly, at a spot everyone can see beforehand. Whoever walks on is
+ * safe and whoever has dug in is not: that is what it is for.
+ */
+/** Seconds. At 7 the sacks decided the match and the squads did not. */
+export const SACK_EVERY = 9;
+export const SACK_FROM = 5;
+export const SACK_REACH = 21;
+export const SACK_SPEED = 11;
+/** Meters around the spot in which people are bowled over, friends too. */
+export const SACK_SIZE = 1.9;
+export const SACK_SPREAD = 0.7;
+/** At 0.75, and 1.5 times that for a braced one, digging in still won. */
+export const SACK_HIT = 1.1;
+export const SACK_KNOCK = 2.2;
+/** Heels dug in, nowhere to go. */
+export const SACK_BRACED = 2;
+/** A friend in the way counts this many opponents when they take aim. */
+export const SACK_FRIEND = 1.2;
+/** Nobody loads a machine with opponents this close. */
+export const SACK_CROWDED = 4;
+/** Meters the crew may be from the machine and still work it. */
+export const SACK_HANDS = 2;
+export const DRAG_SPEED = 1.5;
+/** Further than this from its crew it has been left behind. */
+export const SACK_LEFT = 3.5;
 /** What gets past a shield held toward the blow. A mallet does not care. */
-export const PAST_SHIELD = { none: 1, shield: 1, pole: 0.35, mallet: 1.15, sling: 0.08 } as const;
+export const PAST_SHIELD = { none: 1, shield: 1, pole: 0.35, mallet: 1.15, sling: 0.08, pony: 1, thrower: 1 } as const;
 /** Dug-in fighters keep their feet better, from the front only. */
 export const PAST_BRACE = 0.5;
 /** How squarely they must face a blow to stop it. */

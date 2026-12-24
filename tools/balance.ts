@@ -11,7 +11,7 @@ import type { TerrainKind } from '../src/sim/terrain.ts';
 
 const PLAYERS = {
   idle: () => Scripts.idle(), charge: () => Scripts.charge(), brace: () => Scripts.brace(),
-  plan: () => Scripts.plan(), computer: (seed: number) => opponent(seed),
+  plan: () => Scripts.plan(), computer: () => opponent(),
 };
 type Name = keyof typeof PLAYERS;
 type Row = [Name, Name, TerrainKind];
@@ -30,7 +30,7 @@ function run([a, b, terrain]: Row, n: number, from: number): string {
   let left = 0, right = 0, gain = 0, size = 0, hats = 0, rolled = 0, longest = 0, faces = 0, spent = 0;
   const falls: [number, number] = [0, 0];
   for (let i = 0; i < n; i++) {
-    const m = Scripts.play(new Match({ seed: from + i, terrain }), PLAYERS[a](from + i), PLAYERS[b](from + i + 500000));
+    const m = Scripts.play(new Match({ seed: from + i, terrain }), PLAYERS[a](), PLAYERS[b]());
     if (m.winner === 0) left++;
     if (m.winner === 1) right++;
     gain += m.gained;

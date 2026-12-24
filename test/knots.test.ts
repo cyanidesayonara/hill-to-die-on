@@ -26,7 +26,7 @@ function lastMinute(n: number, a: (seed: number) => Player, b: (seed: number) =>
 // Before squads made room for each other these were 0.35, 0.27 and 0.24.
 it('the match does not end in one knot, whoever plays', () => {
   expect(lastMinute(12, plan, opponent)).toBeLessThan(0.18);
-  expect(lastMinute(12, (s) => opponent(s + 1), opponent)).toBeLessThan(0.18);
+  expect(lastMinute(12, opponent, opponent)).toBeLessThan(0.18);
   expect(lastMinute(12, charge, opponent)).toBeLessThan(0.18);
 });
 
