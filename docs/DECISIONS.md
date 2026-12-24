@@ -17,5 +17,5 @@ To change a settled one, propose it. Do not argue it again in code.
 - **The title.** A small jam game called *A Hill to Die On* is on itch.io. No trademark register has been searched.
 - **The two countries:** names, colors, shapes and what each is vain about.
 - **The camera and look.** The prototype should show, not ask.
-- **One player against the computer, two players, or both.**
+- **One player against the computer, two players, or both.** Santtu asked on 2026-12-24 if two people could play head-to-head without a server he has to pay for. Proposal, for after the prototype: both. The match runs from a seed and a list of orders, so two browsers can connect directly (WebRTC) and send each other only the orders. An invite code pasted into a chat replaces the matchmaking server. Known limits: some networks refuse direct connections and would need a paid relay, and two different browsers may round differently and drift apart, which has to be checked for.
 - **Which screens.** Bigger ones first. Touch is not a target for now.

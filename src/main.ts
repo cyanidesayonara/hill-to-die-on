@@ -1,0 +1,164 @@
+import { Match } from './sim/match.ts';
+import { opponent } from './sim/opponent.ts';
+import { plan, type Player } from './sim/players.ts';
+import { STEP } from './sim/tuning.ts';
+import { Controls } from './view/controls.ts';
+import { Crowd } from './view/crowd.ts';
+import { Extras } from './view/extras.ts';
+import { Ground } from './view/ground.ts';
+import { hideCard, Hud, showEnd, showIntro } from './view/hud.ts';
+import { News } from './view/news.ts';
+import { Sound } from './view/sound.ts';
+import { Stage } from './view/stage.ts';
+
+/**
+ * Settings for tests, given in the address:
+ * ?seed=7   play a known match
+ * ?watch    a script plays the left side
+ * ?size=30  more fighters in a squad
+ */
+const ask = new URLSearchParams(location.search);
+const watch = ask.has('watch');
+const size = Number(ask.get('size')) || undefined;
+let seed = Number(ask.get('seed')) || (Date.now() % 1_000_000) + 1;
+
+/** Frames longer than this are a hidden tab, not a slow computer. */
+const LONGEST_FRAME = 0.1;
+
+const canvas = document.getElementById('view') as HTMLCanvasElement;
+const sound = new Sound();
+let stage: Stage | null = null;
+
+type Phase = 'intro' | 'playing' | 'ended';
+interface Game {
+  match: Match; crowd: Crowd; ground: Ground; extras: Extras; controls: Controls; hud: Hud; news: News;
+  left: Player | null; right: Player; phase: Phase; owed: number; endAt: number; stop: AbortController;
+}
+let game: Game;
+let paused = false;
+let time = 0;
+
+function build(): Game {
+  const match = new Match({ seed, squadSize: size });
+  if (!stage) stage = new Stage(canvas, match.terrain);
+  // A new match starts on a clean hill. Lights stay, everything else goes.
+  for (const o of [...stage.scene.children]) {
+    if ('isLight' in o || o === stage.scene.children.find((c) => c.type === 'Object3D')) continue;
+    stage.scene.remove(o);
+    o.traverse((c) => {
+      const m = c as { geometry?: { dispose(): void }; material?: { dispose(): void } };
+      m.geometry?.dispose();
+      m.material?.dispose();
+    });
+  }
+  const stop = new AbortController();
+  const crowd = new Crowd(stage.scene, match);
+  const ground = new Ground(stage.scene, match);
+  const extras = new Extras(stage.scene, match);
+  const controls = new Controls(match, stage, crowd, document.getElementById('box')!, stop.signal);
+  const hud = new Hud(match, controls);
+  controls.onOrder = () => sound.click();
+  controls.onPause = () => { if (game.phase === 'playing') paused = !paused; };
+  controls.onMute = () => sound.mute(!sound.muted);
+  return {
+    match, crowd, ground, extras, controls, hud, news: new News(match),
+    left: watch ? plan() : null, right: opponent(seed),
+    phase: 'intro', owed: 0, endAt: 0, stop,
+  };
+}
+
+function begin(): void {
+  hideCard();
+  sound.start();
+  sound.whistle();
+  paused = false;
+  game.phase = 'playing';
+  game.controls.enabled = true;
+  game.controls.select(game.match.squads[0].map((s) => s.id));
+}
+
+function again(): void {
+  game.stop.abort();
+  seed = (seed * 31 + 17) % 1_000_003;
+  game = build();
+  begin();
+}
+
+function step(): void {
+  const { match, crowd, extras } = game;
+  game.left?.(match, 0);
+  game.right(match, 1);
+  crowd.remember();
+  match.step();
+  crowd.react();
+  extras.react();
+  sound.update(match);
+  const line = game.news.update();
+  if (line) game.hud.news(line);
+  if (match.over) { game.phase = 'ended'; game.endAt = time + 1.6; game.controls.enabled = false; }
+}
+
+function draw(dt: number): void {
+  time += dt;
+  game.controls.update(dt);
+  stage!.update(dt);
+  game.crowd.update(dt, time, game.phase === 'playing' ? game.owed / STEP : 1);
+  game.ground.update(dt, time);
+  game.extras.update(dt, time);
+  game.hud.update(stage!, game.phase === 'playing');
+  if (game.endAt && time > game.endAt) { game.endAt = 0; showEnd(game.match, again); }
+  stage!.renderer.render(stage!.scene, stage!.camera);
+}
+
+const frames: number[] = [];
+const work: number[] = [];
+const perf = document.getElementById('perf')!;
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey) perf.style.display = perf.style.display === 'block' ? 'none' : 'block';
+});
+
+let last = performance.now();
+let manual = false;
+function frame(now: number): void {
+  if (manual) return;
+  requestAnimationFrame(frame);
+  const gap = (now - last) / 1000;
+  last = now;
+  const dt = paused ? 0 : Math.min(LONGEST_FRAME, gap);
+  const t0 = performance.now();
+  if (game.phase === 'playing') {
+    game.owed += dt;
+    while (game.owed >= STEP && game.phase === 'playing') { game.owed -= STEP; step(); }
+  }
+  draw(dt);
+  work.push(performance.now() - t0);
+  frames.push(gap * 1000);
+  if (frames.length > 240) { frames.shift(); work.shift(); }
+  if (perf.style.display === 'block' && Math.floor(now / 500) !== Math.floor((now - gap * 1000) / 500)) {
+    const f = [...frames].sort((a, b) => a - b);
+    const mean = f.reduce((a, b) => a + b, 0) / f.length;
+    perf.textContent = `${(1000 / mean).toFixed(0)} frames a second\nslowest 5%: ${f[Math.floor(f.length * 0.95)]!.toFixed(1)} ms\nour work: ${(work.reduce((a, b) => a + b, 0) / work.length).toFixed(1)} ms\nseed ${seed}`;
+  }
+}
+
+game = build();
+showIntro(begin);
+requestAnimationFrame(frame);
+
+/** For the picture and timing tools: take the clock and move it by hand. */
+Object.assign(window, {
+  hill: {
+    get game() { return game; },
+    get stage() { return stage; },
+    begin,
+    takeClock(): void { manual = true; },
+    run(seconds: number): void {
+      for (let i = 0; i < Math.round(seconds / STEP) && game.phase === 'playing'; i++) {
+        step();
+        // Poses ease from frame to frame, so they need every one of them.
+        if (i % 2 === 1) { time += STEP * 2; game.crowd.update(STEP * 2, time, 1); game.ground.update(STEP * 2, time); game.extras.update(STEP * 2, time); }
+      }
+    },
+    draw,
+  },
+});
