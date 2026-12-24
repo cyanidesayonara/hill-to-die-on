@@ -69,7 +69,7 @@ export const LEG_LAG = 0.16;
 export const TIRED_LEGS = 0.3;
 
 /** How much of the legs each order uses. Brace beats push for as long as the
- *  legs last, push beats hold, and walking into someone is weak. */
+ *  legs last and push beats hold. Walking into someone is weak. */
 export const EFFORT = { go: 0.8, push: 1.25, hold: 1.0, brace: 2.1, fallback: 0.8 } as const;
 /** Heels are dug in one way only. From the side a braced fighter is easy. */
 export const BRACE_SIDE = 0.8;

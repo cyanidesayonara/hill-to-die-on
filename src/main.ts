@@ -105,7 +105,7 @@ function draw(dt: number): void {
   game.crowd.update(dt, time, game.phase === 'playing' ? game.owed / STEP : 1);
   game.ground.update(dt, time);
   game.extras.update(dt, time);
-  game.hud.update(stage!, game.phase === 'playing');
+  game.hud.update(stage!, game.phase === 'playing', paused);
   if (game.endAt && time > game.endAt) { game.endAt = 0; showEnd(game.match, again); }
   stage!.renderer.render(stage!.scene, stage!.camera);
 }

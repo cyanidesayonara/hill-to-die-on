@@ -2,7 +2,25 @@
 
 A strategy game about two made-up countries shoving each other over a border on a mountain. No guns, nobody dies, and the border is worth nothing.
 
-The name is a working title. Nothing is built yet: the first step is a prototype of one shoving match.
+The name is a working title. There is one playable thing: a prototype of a single shoving match, three minutes against the computer, with a mouse on a computer.
+
+## Run it
+
+Needs Node 22.18 or newer.
+
+```
+npm install
+npm run dev       play it while working on it
+npm run build     one file, dist/index.html, that opens without a server
+npm test          whole matches played by scripts, about 20 seconds
+npm run balance   who beats whom over many matches
+```
+
+`npm run look`, `npm run drive` and `npm run heap` take pictures, play the built file with a mouse and measure frame time. They need Playwright with Chromium on the machine.
+
+`src/sim` is the match: a seed and orders in, no page and no pictures. `src/view` is everything you see and hear. The numbers that decide how it plays are in `src/sim/tuning.ts`.
+
+## Read
 
 - `docs/VISION.md`: what the game is
 - `docs/DECISIONS.md`: what Santtu has settled, and what is still open

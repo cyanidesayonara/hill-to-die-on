@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Match } from '../src/sim/match.ts';
 import { duel, type Corner } from '../tools/duel.ts';
 import type { TerrainKind } from '../src/sim/terrain.ts';
 
@@ -44,4 +45,22 @@ describe('one squad against one', () => {
     // Slower than a walk, or it looks like sliding furniture.
     expect(r.moved / 4).toBeLessThan(1);
   });
+});
+
+it('stepping back from a hard push drops the pushers on their faces', () => {
+  let flat = 0;
+  for (let seed = 0; seed < 10; seed++) {
+    const m = new Match({ seed, terrain: 'flat', squads: 1 });
+    for (const [side, home] of [[0, -1], [1, 1]] as const) m.command(side, { squads: [0], kind: 'go', x: home * 0.55, z: 14, fx: -home, fz: 0 });
+    for (let i = 0; i < 420; i++) m.step();
+    m.command(0, { squads: [0], kind: 'brace' });
+    m.command(1, { squads: [0], kind: 'push' });
+    for (let i = 0; i < 150; i++) m.step();
+    m.command(0, { squads: [0], kind: 'fallback' });
+    for (let i = 0; i < 90; i++) m.step();
+    flat += m.cost[1].faceplants;
+    expect(m.cost[0].faceplants).toBe(0);
+  }
+  // The front rank is four. Most of it, most of the time.
+  expect(flat / 10).toBeGreaterThan(2);
 });

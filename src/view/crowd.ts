@@ -417,7 +417,8 @@ export class Crowd {
         const g = this.match.terrain.height(h.x, h.z) + 0.12;
         if (h.y < g) {
           h.y = g; h.vy = -h.vy * 0.4; h.vx *= 0.6; h.vz *= 0.6; h.vr *= 0.5;
-          if (h.vy < 0.8) { h.still = true; h.r = Math.round(h.r / Math.PI) * Math.PI + 0.25; }
+          // Right way up. Upside down, a round hat looks like a selection ring.
+          if (h.vy < 0.8) { h.still = true; h.r = Math.round(h.r / (Math.PI * 2)) * Math.PI * 2 + 0.2; }
         }
       }
       this.q.setFromEuler(this.e.set(h.r, h.x * 3, 0.1));

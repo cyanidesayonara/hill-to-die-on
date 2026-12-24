@@ -66,7 +66,7 @@ export function nearestFoe(m: Match, s: Squad): { squad: Squad; d: number } | nu
 
 /**
  * The simple plan: get to the high ground, dig in there while they wear
- * themselves out, shove when they are the more tired ones, and step back to
+ * themselves out, shove when they are the more tired ones and step back to
  * breathe.
  */
 export const plan = (): Player => {

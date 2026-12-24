@@ -6,7 +6,7 @@ import { paint } from './ground.ts';
 import { COAT, COAT_LIGHT, HAT, SKIN } from './look.ts';
 
 /**
- * The people the war is for: a general on each side, in an armchair, and one
+ * The people the war is for: a general in an armchair on each side and one
  * television crew. They stand outside the field and touch nothing. Both
  * generals are the same man in every way but shape.
  */

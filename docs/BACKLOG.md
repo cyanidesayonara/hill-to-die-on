@@ -2,8 +2,7 @@
 
 One ordered list. Take the top item you can.
 
-1. **The shoving match**, as in `docs/PROTOTYPE.md`.
-2. **Santtu plays it** and decides: go on, change it or stop.
+1. **Santtu plays the shoving match** and decides: go on, change it or stop. It is built, and `docs/PROTOTYPE.md` has the questions and what was not checked.
 
 Only if it goes on, and in an order Santtu picks:
 

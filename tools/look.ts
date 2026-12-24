@@ -15,7 +15,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const errors: string[] = [];
 
 type Shot = { name: string; seconds?: number; until?: 'topple' | 'roll' | 'sulk' | 'faceplant' | 'end'; after?: number; close?: number };
-async function film(seed: number, shots: Shot[], size = { width: 1600, height: 900 }, query = '&watch'): Promise<void> {
+async function film(seed: number, shots: Shot[], size = { width: 1600, height: 900 }, query = '&watch', gray = false): Promise<void> {
   const page = await browser.newPage({ viewport: size });
   page.on('pageerror', (e: Error) => errors.push(e.message));
   page.on('console', (m: { type(): string; text(): string }) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -23,6 +23,7 @@ async function film(seed: number, shots: Shot[], size = { width: 1600, height: 9
   await page.waitForFunction('window.hill');
   await page.waitForTimeout(400);
   await page.evaluate('hill.takeClock()');
+  if (gray) await page.addStyleTag({ content: '#view, #top { filter: grayscale(1); }' });
   for (const s of shots) {
     await page.evaluate((s: Shot) => {
       const h = (window as any).hill;
@@ -59,7 +60,11 @@ const jobs: [number, Shot[]][] = [
   [8, [{ name: '4-topple', until: 'topple', close: 0.3 }, { name: '5-roll', until: 'roll', close: 0.32 }, { name: '6-sulk', until: 'sulk', close: 0.3 }, { name: '7-faceplant', until: 'faceplant', close: 0.3 }]],
   [9, [{ name: '8-late', seconds: 150 }, { name: '9-end', until: 'end' }]],
 ];
-await Promise.all(jobs.map(([seed, shots]) => film(seed, shots)));
+await Promise.all([
+  ...jobs.map(([seed, shots]) => film(seed, shots)),
+  // Without color: can the two sides still be told apart?
+  film(10, [{ name: 'gray', seconds: 40 }], undefined, undefined, true),
+]);
 await browser.close();
 console.log(errors.length ? `Errors on the page:\n${errors.join('\n')}` : `No errors on the page. Pictures are in ${out}`);
 if (errors.length) process.exit(1);

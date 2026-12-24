@@ -79,14 +79,14 @@ export class Hud {
     this.newsUntil = this.match.time + 6;
   }
 
-  update(stage: Stage, playing: boolean): void {
+  update(stage: Stage, playing: boolean, paused = false): void {
     const { match, controls } = this;
     const g = match.gained;
     $('fill').style.width = `${50 + Math.max(-48, Math.min(48, (g / METER_RANGE) * 50))}%`;
     const who = Math.abs(g) < 0.05 ? 'Even' : `${Math.abs(g).toFixed(1)} m for ${g > 0 ? 'Round' : 'Square'}`;
     setText($('gain'), who, true);
     const left = Math.max(0, Math.ceil(match.seconds - match.time));
-    setText($('clock'), `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+    setText($('clock'), paused ? 'Paused' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
     $('bottom').classList.toggle('off', !playing);
     if (match.time > this.newsUntil || !playing) $('news').classList.remove('on');
 

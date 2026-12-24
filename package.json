@@ -10,7 +10,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "balance": "node tools/balance.ts",
-    "look": "node tools/look.ts"
+    "look": "node tools/look.ts",
+    "drive": "node tools/drive.ts",
+    "heap": "node tools/heap.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
