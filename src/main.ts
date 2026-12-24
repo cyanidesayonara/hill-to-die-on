@@ -1,5 +1,5 @@
 import { Match } from './sim/match.ts';
-import { opponent } from './sim/opponent.ts';
+import { GENERALS } from './sim/generals.ts';
 import { plan, type Player } from './sim/players.ts';
 import { STEP } from './sim/tuning.ts';
 import { Controls } from './view/controls.ts';
@@ -17,6 +17,7 @@ import { Stage, TOUCH } from './view/stage.ts';
  * ?seed=7   play a known match
  * ?watch    a script plays the left side
  * ?size=30  more fighters in a squad
+ * ?general=3  start against the third general of four
  */
 const ask = new URLSearchParams(location.search);
 const watch = ask.has('watch');
@@ -37,9 +38,9 @@ interface Game {
 }
 let game: Game;
 let paused = false;
-/** Win and the other side sends a general who knows what squads carry. Lose
- *  to that one twice and the first comes back. */
-let sharp = ask.has('sharp');
+/** Which general the other side has sent. Beat him and the next one comes,
+ *  lose to him twice and the one before is back. */
+let general = Math.min(GENERALS.length, Math.max(1, Math.round(Number(ask.get('general')) || 1))) - 1;
 let losses = 0;
 let time = 0;
 
@@ -67,7 +68,7 @@ function build(): Game {
   controls.onMute = () => sound.mute(!sound.muted);
   return {
     match, crowd, ground, extras, controls, hud, news: new News(match),
-    left: watch ? plan() : null, right: sharp ? plan() : opponent(seed),
+    left: watch ? plan() : null, right: GENERALS[general]!(seed),
     phase: 'intro', owed: 0, endAt: 0, stop,
   };
 }
@@ -82,19 +83,25 @@ function begin(): void {
   game.controls.select(game.match.squads[0].map((s) => s.id));
 }
 
+/** What the next general is known for. The first one is only seen again. */
+const KNOWN_FOR = ['', 'who has read half the manual', 'who has read the whole manual, slowly', 'who wrote the manual'];
+
 function replaceGeneral(): string {
+  const them = COUNTRY[1];
   const won = game.match.winner === 0;
-  losses = won || !sharp ? 0 : losses + 1;
-  if (won && !sharp) {
-    sharp = true;
-    return `${COUNTRY[1]} has replaced its general with one who has read the manual.`;
+  losses = won ? 0 : losses + 1;
+  if (won && general < GENERALS.length - 1) {
+    general++;
+    return `${them} has replaced its general with one ${KNOWN_FOR[general]}. General ${general + 1} of ${GENERALS.length}.`;
   }
-  if (losses >= 2) {
-    sharp = false;
+  if (won) return `${them} has no better general. This one has asked for a bigger chair.`;
+  if (losses >= 2 && general > 0) {
+    general--;
     losses = 0;
-    return `The ${COUNTRY[1]} general has been promoted to a desk. The old one is back.`;
+    return `The ${them} general has been promoted to a desk. The one before him is back.`;
   }
-  return sharp ? `The ${COUNTRY[1]} general is staying. He has asked for a bigger chair.` : `The ${COUNTRY[1]} general is staying. He has not read the manual.`;
+  return general === 0 ? `The ${them} general is staying. He knows one order, and it is "charge".`
+    : `The ${them} general is staying. He says it was the chair.`;
 }
 
 function again(): void {

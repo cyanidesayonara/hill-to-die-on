@@ -38,7 +38,7 @@ const STUBBORN = 3;
  * round a dug-in one, and rest when nobody is close.
  *
  * It pays no attention to what a squad carries when it picks who to fight.
- * That is why it is the first opponent: the second one plays the plan.
+ * That is why it is only the second of the generals in generals.ts.
  */
 export function opponent(seed: number): Player {
   const rng = makeRng(seed ^ 0x51ed);

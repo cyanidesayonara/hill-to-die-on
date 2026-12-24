@@ -30,10 +30,10 @@ export class Stage {
     this.scene.background = new THREE.Color(0xcfe0ea);
     this.scene.fog = new THREE.Fog(0xcfe0ea, 90, 190);
 
-    this.scene.add(new THREE.HemisphereLight(0xeaf4ff, 0x8a7c66, 1.7));
-    const sun = new THREE.DirectionalLight(0xfff1d8, 2.4);
-    sun.position.set(-26, 44, 4);
-    sun.target.position.set(0, 3, -14);
+    this.scene.add(new THREE.HemisphereLight(0xeaf4ff, 0x8a7c66, 1.35));
+    const sun = new THREE.DirectionalLight(0xfff1d8, 2.8);
+    sun.position.set(-30, 34, -4);
+    sun.target.position.set(0, 4, -14);
     sun.castShadow = true;
     // Phones draw everything on a small, hot chip.
     sun.shadow.mapSize.setScalar(TOUCH ? 1024 : 2048);
@@ -94,7 +94,7 @@ export class Stage {
     this.focus.set(x, this.terrain.height(x, z), -z);
     // The hill leans toward the viewer already. Any higher than this and it
     // looks flat, and hats hide the faces.
-    const pitch = THREE.MathUtils.degToRad(24 + 13 * zoom);
+    const pitch = THREE.MathUtils.degToRad(22 + 10 * zoom);
     const d = this.fit * zoom;
     this.camera.position.set(x, this.focus.y + Math.sin(pitch) * d, this.focus.z + Math.cos(pitch) * d);
     this.camera.lookAt(this.focus);

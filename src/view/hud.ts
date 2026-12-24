@@ -195,7 +195,7 @@ export function showIntro(touch: boolean, go: () => void): void {
       <li>${sign('sling')}<b>Slings</b> throw from afar, and fear company</li>
     </ul>
     <table>${HOW[touch ? 'touch' : 'mouse'].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
-    <p class="note">Red faces are tired. Everything is easier downhill.</p>
+    <p class="note">Red faces are tired. Gray rock is too steep to push up: hold your ledge and let them come.</p>
     <button class="go">Start the incident</button>`, go);
 }
 

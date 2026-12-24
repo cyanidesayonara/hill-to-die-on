@@ -14,17 +14,30 @@ export const FIELD_Z = 28;
 /** Room kept free at the edges, so nobody stands inside a wall. */
 export const EDGE = 0.8;
 
-/** Steepest part of the mountain. At 0.27 every fight slid to the foot of the
- *  hill and stayed there, whatever anybody ordered. */
-export const SLOPE = 0.17;
-/** The spur down the middle, where the border starts. 1.7 m is head height:
- *  high enough to matter, low enough to see over from the camera. */
-export const SPUR_HEIGHT = 1.7;
-export const SPUR_WIDTH = 6.5;
+/** Where the rock faces are. Between them are four ledges, one for each squad,
+ *  so every squad starts with ground worth holding. */
+export const FACES = [7, 14, 21] as const;
+/** A face is a head taller than a fighter and too steep to shove up. The old
+ *  hill climbed 4 m in all and nobody noticed it. This one climbs 10. */
+export const FACE_RISE = 2.2;
+export const FACE_WIDE = 2.8;
+/** Ledges lean back into the mountain. When they leaned out, six in ten
+ *  fighters ended up at the foot of it. Now it is about four. */
+export const LEDGE_TILT = -0.06;
+/** The ridge down the middle, where the border starts. Whoever has it shoves
+ *  downhill to either side. */
+export const RIDGE = 2.2;
+export const RIDGE_WIDE = 5;
+/** A gully on each side of the ridge. Its floor climbs evenly, so it is the
+ *  way from one ledge to the next. 1 would leave no trace of the faces. */
+export const GULLY = 0.9;
+export const GULLY_AT = 9.5;
+export const GULLY_WIDE = 2.6;
+export const GULLY_EVEN = 0.75;
 /** The ground climbs again near each home, so the last meters are the hardest
  *  and an early lead does not decide the match. */
 export const HOME_RISE = 0.17;
-export const HOME_RISE_FROM = 11;
+export const HOME_RISE_FROM = 14;
 
 // The match ---------------------------------------------------------------
 
@@ -65,9 +78,13 @@ export const WALKBACK_SOFT = 0.1;
 
 /** The most a fresh fighter's boots hold on level ground. */
 export const LEGS = 6;
-/** Pull of the slope. Less than real gravity, or uphill would be hopeless:
- *  at the steepest part it takes about a quarter of a fresh fighter's legs. */
+/** Pull of the slope. Less than real gravity, or uphill would be hopeless.
+ *  On a rock face it takes most of what a fresh fighter has. */
 export const SLOPE_PULL = 5.5;
+/** Whoever is not being shoved has this much more grip than the slope needs.
+ *  Without it tired squads slid down the faces on their own, everyone ended
+ *  up at the foot and 40% of them in one knot. */
+export const SURE_FOOTED = 1.3;
 /** How fast legs answer. Short is snappy, long is heavy. */
 export const LEG_LAG = 0.16;
 /** What is left of the legs when stamina is gone. */
