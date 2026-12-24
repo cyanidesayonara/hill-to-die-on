@@ -20,7 +20,7 @@ Is it fun, and funny, to push a line of people up a hill? If it is not, no econo
 
 ## What is not in it
 
-Economy, buildings, ages, a campaign, menus, a second map, multiplayer, sound beyond a few effects.
+Economy, buildings, ages, a campaign, menus, a second map, multiplayer, sound beyond a few effects. The second map, with its huts and its tea, came later and has its own page: `docs/VALLEY.md`.
 
 ## Look
 

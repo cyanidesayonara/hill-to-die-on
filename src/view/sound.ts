@@ -78,6 +78,8 @@ export class Sound {
         this.tone('sawtooth', 140, 70, 0.22, 0.07);
         this.hiss(900, 0.45, 0.16);
       }
+      // Three knocks for a hut, up or down.
+      if (e.kind === 'hut') for (const d of [0, 0.16, 0.32]) this.tone('triangle', e.up ? 330 : 210, e.up ? 240 : 120, 0.1, 0.22, d);
       if (e.kind === 'crash') {
         this.tone('sine', 95, 38, 0.4, 0.6);
         this.hiss(320, 0.5, 0.4);

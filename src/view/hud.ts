@@ -1,6 +1,8 @@
 import type { Match, Order, Side } from '../sim/match.ts';
 import type { Controls, Kind } from './controls.ts';
 import { MATCHUP } from '../sim/players.ts';
+import type { Supply } from '../sim/supply.ts';
+import type { TerrainKind } from '../sim/terrain.ts';
 import { ARM_NAME, COAT_LIGHT, COUNTRY, css, sign, SUBTITLE } from './look.ts';
 import { statement } from './news.ts';
 import type { Stage } from './stage.ts';
@@ -17,6 +19,8 @@ const ORDERS: { kind: Kind; name: string; key: string; hint: string }[] = [
 ];
 /** Meters at the end of the bar. */
 const METER_RANGE = 12;
+/** The valley is wider, and a whole pass can change hands. */
+const VALLEY_RANGE = 24;
 const LOW = 0.35;
 /** Room a tag takes, in pixels. */
 const TAG = { w: 92, h: 21 };
@@ -37,7 +41,7 @@ export class Hud {
   private readonly buttons: { kind: Kind; el: HTMLElement }[] = [];
   private newsUntil = 0;
 
-  constructor(match: Match, controls: Controls) {
+  constructor(match: Match, controls: Controls, stage: Stage) {
     this.match = match;
     this.controls = controls;
     for (const side of [0, 1] as const) {
@@ -71,7 +75,11 @@ export class Hud {
       const doing = document.createElement('small');
       const { box, bar } = makeBar();
       el.append(name, count, doing, box);
-      press(el, (shift) => controls.select([s.id], shift));
+      press(el, (shift) => {
+        // A second press on the same card looks at the squad.
+        if (!shift && controls.selected.size === 1 && controls.selected.has(s.id)) stage.goTo(s.mx, s.mz - 3);
+        controls.select([s.id], shift);
+      });
       $('squads').append(el);
       this.cards.push({ el, count, doing, bar });
     }
@@ -101,7 +109,7 @@ export class Hud {
   update(stage: Stage, playing: boolean, paused = false): void {
     const { match, controls } = this;
     const g = match.gained;
-    $('fill').style.width = `${50 + Math.max(-48, Math.min(48, (g / METER_RANGE) * 50))}%`;
+    $('fill').style.width = `${50 + Math.max(-48, Math.min(48, (g / (match.supply ? VALLEY_RANGE : METER_RANGE)) * 50))}%`;
     const who = Math.abs(g) < 0.05 ? 'Even' : `${Math.abs(g).toFixed(1)} m for ${g > 0 ? 'Round' : 'Square'}`;
     setText($('gain'), who, true);
     const left = Math.max(0, Math.ceil(match.seconds - match.time));
@@ -139,7 +147,8 @@ export class Hud {
       const s = match.squads[0][i]!;
       c.el.classList.toggle('on', controls.selected.has(i));
       setText(c.count, String(s.up));
-      setText(c.doing, s.up === 0 ? 'Sulking' : DOING[s.order]);
+      const tea = s.order === 'hold' && !s.contact && match.supply?.table(s) ? 'Drinking tea' : DOING[s.order];
+      setText(c.doing, s.up === 0 ? 'Sulking' : tea);
       setBar(c.bar, s.up ? s.stamina : 0);
     });
     for (const b of this.buttons) {
@@ -177,17 +186,34 @@ const HOW = {
     ['Wheel and arrows', 'Look closer and around. P pauses, M is silence.'],
   ],
   touch: [
-    ['Tap a squad', 'Choose it.'],
+    ['Tap a squad', 'Choose it. Tap its card twice to find it.'],
     ['Drag from a squad', 'Send it there. Onto opponents: go and get them.'],
     ['Drag on the ground', 'Draw the line they stand on.'],
     ['Two fingers', 'Look closer and around.'],
   ],
 } as const;
 
-export function showIntro(touch: boolean, go: () => void): void {
+/** What the two maps are called on the first page. */
+const MAPS: { kind: TerrainKind; name: string; about: string }[] = [
+  { kind: 'hill', name: 'The mountain', about: 'One slope, three minutes. Start here.' },
+  { kind: 'valley', name: 'The valley', about: 'Three passes, huts and tea. Ten minutes.' },
+];
+const STORY = {
+  hill: 'Move the border. You have three minutes.',
+  valley: 'Stand between the stakes to put up a hut, and the border goes round it. Porters carry tea to it. Without tea nobody rests properly, so mind your road and visit theirs.',
+};
+const FAR = {
+  mouse: ['Small map', 'Click to look there. Right click sends the chosen squads.'],
+  touch: ['Small map', 'Touch it to look there.'],
+} as const;
+
+export function showIntro(touch: boolean, map: TerrainKind, choose: (map: TerrainKind) => void, go: () => void): void {
+  const valley = map === 'valley';
+  const how = [...HOW[touch ? 'touch' : 'mouse'], ...(valley ? [FAR[touch ? 'touch' : 'mouse']] : [])];
   card(`<h1>Hill to Die On</h1>
     <h2>${SUBTITLE}</h2>
-    <p>You command ${COUNTRY[0]}. The other half of this hill belongs to ${COUNTRY[1]}, which is an outrage. Move the border. You have three minutes.</p>
+    <p>You command ${COUNTRY[0]}. The other half of this ${valley ? 'valley' : 'hill'} belongs to ${COUNTRY[1]}, which is an outrage. ${STORY[valley ? 'valley' : 'hill']}</p>
+    <div class="maps">${MAPS.map((m) => `<button data-map="${m.kind}" class="${m.kind === map ? 'on' : ''}">${m.name}<small>${m.about}</small></button>`).join('')}</div>
     <ul class="rack">
       <li>${sign('shield')}<b>Shields</b> beat poles and stones</li>
       <li>${sign('pole')}<b>Poles</b> beat mallets</li>
@@ -196,12 +222,15 @@ export function showIntro(touch: boolean, go: () => void): void {
       <li>${sign('pony')}<b>Riders</b> bowl people over, but not poles</li>
       <li>${sign('thrower')}<b>The thrower</b> drops sacks on whoever stands still</li>
     </ul>
-    <table>${HOW[touch ? 'touch' : 'mouse'].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
-    <p class="note">Red faces are tired. Gray rock is too steep to push up, and ponies will not try. A red ring on the ground is a sack on its way: step out of it.</p>
+    <table>${how.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
+    <p class="note">Red faces are tired. Gray rock is too steep${valley ? '' : ' to push up, and ponies will not try'}. A red ring on the ground is a sack on its way${valley ? '' : ': step out of it'}.</p>
     <button class="go">Start the incident</button>`, go);
+  for (const b of $('paper').querySelectorAll<HTMLButtonElement>('.maps button')) {
+    b.addEventListener('click', () => choose(b.dataset.map as TerrainKind));
+  }
 }
 
-export function showEnd(match: Match, next: string, go: () => void): void {
+export function showEnd(match: Match, next: string, go: () => void, back: () => void): void {
   const g = match.gained;
   const title = match.winner === null ? 'The border is where it was'
     : `${Math.abs(g).toFixed(1)} meters of gravel for ${COUNTRY[match.winner]}`;
@@ -220,9 +249,17 @@ export function showEnd(match: Match, next: string, go: () => void): void {
       ${row('Longest single roll', (c) => `${c.longestRoll.toFixed(0)} m`)}
       ${row('Hats lost', (c) => `${c.hats} of ${match.fighters.length / 2}`)}
       ${row('Time spent sulking', (c) => time(c.sulkSeconds))}
+      ${match.supply ? supplies(match.supply) : ''}
     </table>
     <p class="note">${next}</p>
-    <button class="go">Another go</button>`, go);
+    <button class="go">Another go</button> <button class="back">Choose a map</button>`, go);
+  $('paper').querySelector('.back')!.addEventListener('click', back, { once: true });
+}
+
+function supplies(s: Supply): string {
+  const huts = ([0, 1] as const).map((side) => s.huts.filter((h) => h.owner === side).length);
+  const row = (name: string, [a, b]: number[]) => `<tr><td>${name}</td><td class="n">${a}</td><td class="n">${b}</td></tr>`;
+  return row('Huts still standing', huts) + row('Tea left on the road', s.spilled);
 }
 
 export function hideCard(): void { $('card').classList.remove('on'); }

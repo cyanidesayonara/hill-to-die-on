@@ -326,8 +326,6 @@ export const FALLBACK_METERS = 6;
 
 // The border --------------------------------------------------------------
 
-/** One post per meter of slope. */
-export const POSTS = FIELD_Z + 1;
 /** Speed of a post with one unopposed fighter on it. */
 export const POST_RATE = 0.35;
 export const POST_MAX_SPEED = 0.8;
@@ -336,4 +334,71 @@ export const POST_REACH = 1.3;
 /** The tape between the posts pulls stragglers along. */
 export const TAPE_PULL = 0.9;
 /** The border never leaves the field. */
-export const POST_LIMIT = FIELD_X - 3;
+export const POST_KEEP = 3;
+export const POST_LIMIT = FIELD_X - POST_KEEP;
+
+// The valley --------------------------------------------------------------
+
+/** About three times as wide and as deep as the mountain. */
+export const VALLEY_X = 56;
+export const VALLEY_Z = 84;
+export const VALLEY_SECONDS = 600;
+/** The whole map leans a little toward the viewer, or the far end hides. */
+export const VALLEY_TILT = 0.07;
+export const VALLEY_HOME = 0.08;
+/** Height of the ground under the border in each pass, low to high. Whoever
+ *  has the top shoves downhill. The high pass is as steep as people manage. */
+export const PASS_RISE = [2, 3, 4.4] as const;
+export const PASS_WIDE = 7;
+/** Rock is higher than anybody can climb and low enough to see over. At 6 it
+ *  hid half of the pass behind it. */
+export const ROCK_RISE = 4;
+
+/** Meters around the middle of a site in which people count, and how many it
+ *  takes. A squad that walks past puts up nothing. */
+export const HUT_NEAR = 4;
+export const HUT_HANDS = 3;
+/** Seconds to put a hut up and to take one down. */
+export const HUT_UP = 12;
+export const HUT_DOWN = 8;
+/** The border goes round a hut this far on its other side, and for this many
+ *  posts to each side of it. */
+export const HUT_BEYOND = 2;
+export const HUT_POSTS = 6;
+
+/** Rest far from any tea, as a share of the real thing. Low enough that a
+ *  squad without a road behind it is worn out after two fights. */
+export const REST_POOR = 0.3;
+/** Rest with a cup in hand, against rest on the mountain. At 1 the side that
+ *  got no tea at all still won 8 matches of 24, and stopping for tea did not
+ *  pay. Now it wins 4, and a stop takes seconds. */
+export const TEA_REST = 2.5;
+export const TEA_NEAR = 9;
+export const CAMP_NEAR = 14;
+/** One load is about one squad rested from empty to full. */
+export const TEA_CUPS = 8;
+export const TEA_FIRST = 1;
+export const TEA_MOST = 4;
+
+/** Seconds the keeper of a hut makes one load last, and how long the hut still
+ *  stands without any. Huts used to stand for nothing: riders who stopped 93
+ *  loads in one match lost it all the same. */
+export const TEA_KEEPS = 90;
+export const HUT_COLD = 30;
+
+/** Enough for about five huts, or for three and a war. */
+export const PORTERS = 4;
+/** Seconds in camp between two trips. */
+export const PORTER_REST = 8;
+export const PORTER_SPEED = 1.7;
+export const PORTER_EMPTY = 2.2;
+export const PORTER_FLEES = 3.4;
+/** An opponent this close and the tea is on the road. */
+export const PORTER_SCARED = 3;
+
+/** Posts reach further where the line is three times as long, or six squads
+ *  could never move it. */
+export const VALLEY_REACH = 3;
+export const VALLEY_START = { foot: 41, rear: 47, gap: 6.5 } as const;
+/** Steps between two looks at the way round. */
+export const LOOK_EVERY = 15;

@@ -245,18 +245,21 @@ const PATIENCE = 0.2;
  *  the hill, so it only happens when there are not enough opponents. */
 const NOBODY = 20;
 
+const apart = (s: Squad, o: Squad): number => Math.hypot(o.mx - s.mx, o.mz - s.mz);
+
 /**
  * Who takes whom, so that the four matches together are the best ones. When
  * every squad chose for itself, three of them chose the same opponent, and
  * the plan beat a charge 37 to 18 on the hill. Paired up it was 57 to 2.
  */
-export function pairs(m: Match, side: Side, taste = TASTE): Map<Squad, Squad> {
+export function pairs(m: Match, side: Side, taste = TASTE, away: (s: Squad, o: Squad) => number = apart): Map<Squad, Squad> {
   const mine = line(m.squads[side]).filter((s) => s.up > 0);
   const foes = m.squads[side === 0 ? 1 : 0].filter((o) => o.up > 0);
   const now = new Map<Squad, Squad>();
   let best = new Map<Squad, Squad>();
   let least = Infinity;
   const taken = new Set<Squad>();
+  const costs = new Map(mine.map((s) => [s, new Map(foes.map((o) => [o, away(s, o) - (MATCHUP[s.arm][o.arm] ?? 0) * taste]))]));
   // Every way to do it. Four squads and six opponents make about a thousand.
   const next = (i: number, cost: number) => {
     const s = mine[i];
@@ -268,7 +271,7 @@ export function pairs(m: Match, side: Side, taste = TASTE): Map<Squad, Squad> {
       if (taken.has(o)) continue;
       taken.add(o);
       now.set(s, o);
-      next(i + 1, cost + Math.hypot(o.mx - s.mx, o.mz - s.mz) - (MATCHUP[s.arm][o.arm] ?? 0) * taste);
+      next(i + 1, cost + costs.get(s)!.get(o)!);
       taken.delete(o);
       now.delete(s);
     }

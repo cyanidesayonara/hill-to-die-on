@@ -213,11 +213,68 @@ async function goAgain(): Promise<void> {
   await finish();
   await page.click('.go');
   const later = await kept();
+  await finish();
+  await page.click('.back');
+  check('the end card leads back to the maps', (await phase()) === 'intro' && (await page.locator('.maps').count()) === 1);
   check(`nothing is left behind (${JSON.stringify(first)}, then ${JSON.stringify(later)})`,
     later.things === first.things && later.geometries <= first.geometries + 1);
 }
 
-await Promise.all([orders(), goAgain(), fingers()]);
+/** The second map: chosen on the first page, and most of it out of sight. */
+async function valley(touch: boolean): Promise<void> {
+  const page = await open(touch ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : undefined);
+  const name = touch ? 'valley, phone' : 'valley';
+  const press = (q: string) => (touch ? page.tap(q) : page.click(q));
+  const pass = (seconds: number) => page.evaluate((s: number) => { (window as any).hill.run(s); (window as any).hill.draw(1 / 60); }, seconds);
+  const state = () => page.evaluate(() => {
+    const h = (window as any).hill;
+    const m = h.game.match;
+    return {
+      map: m.terrain.kind, selected: [...h.game.controls.selected].sort().join(), look: { ...h.stage.want },
+      target: m.squads[0].map((s: any) => s.target && { x: s.target.x, z: s.target.z }), x: m.squads[0].map((s: any) => s.mx),
+      shown: getComputedStyle(document.getElementById('map')!).display, things: h.stage.scene.children.length,
+    };
+  });
+  await pass(0);
+  const hill = await state();
+  await press('.maps button[data-map=valley]');
+  await pass(0);
+  check(`${name}: the first page changes the map`, hill.map === 'hill' && (await state()).map === 'valley');
+  await press('.maps button[data-map=hill]');
+  await pass(0);
+  check(`${name}: and back, with nothing left behind`, (await state()).things === hill.things && (await state()).shown === 'none');
+  await press('.maps button[data-map=valley]');
+  const go = await page.locator('.go').boundingBox();
+  const size = page.viewportSize();
+  check(`${name}: the start button is in sight`, go.y >= 0 && go.y + go.height <= size.height + 1);
+  await press('.go');
+  await pass(0.1);
+  const map = await page.locator('#map').boundingBox();
+  check(`${name}: the small map is in sight`, map.x >= 0 && map.x + map.width <= size.width && map.y >= 0 && map.y + map.height <= size.height);
+  // The middle pass, which nobody can see from the camp.
+  const at = { x: map.x + map.width * 0.5, y: map.y + map.height * 0.5 };
+  await press('#squads button:nth-child(2)');
+  if (touch) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y);
+  await pass(0);
+  let now = await state();
+  check(`${name}: pressing the small map looks there and orders nothing`, Math.abs(now.look.x) < 3 && !now.target[1] && now.selected === '1');
+  if (touch) {
+    for (let i = 0; i < 60; i++) await page.evaluate('hill.stage.update(0.1)');
+    const spot = await page.evaluate('hill.stage.screen(0, 42, 0)');
+    await page.touchscreen.tap(spot.x, spot.y);
+  } else await page.mouse.click(at.x, at.y, { button: 'right' });
+  await pass(0.1);
+  now = await state();
+  check(`${name}: the chosen squad is sent to a place out of its sight`, !!now.target[1] && Math.hypot(now.target[1].x, now.target[1].z - 42) < 3 && !now.target[0]);
+  await press('#squads button:nth-child(1)');
+  await press('#squads button:nth-child(1)');
+  now = await state();
+  check(`${name}: a card pressed twice finds its squad`, Math.abs(now.look.x - now.x[0]) < 12);
+  await pass(17);
+  check(`${name}: and the squad gets there`, Math.abs((await state()).x[1]) < 8);
+}
+
+await Promise.all([orders(), goAgain(), fingers(), valley(false), valley(true)]);
 await browser.close();
 if (problems.length) { console.log(`\n${problems.length} problems:\n${problems.join('\n')}`); process.exit(1); }
 console.log('\nEverything arrives, and the page never touches the network.');

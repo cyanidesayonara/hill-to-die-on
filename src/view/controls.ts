@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Command, Match, Side, Squad } from '../sim/match.ts';
 import { shoveAt } from '../sim/players.ts';
-import { FIELD_X, FIELD_Z, SQUAD_SIZE } from '../sim/tuning.ts';
+import { SQUAD_SIZE } from '../sim/tuning.ts';
 import type { Crowd } from './crowd.ts';
 import { COAT_LIGHT } from './look.ts';
 import type { Stage } from './stage.ts';
@@ -13,6 +13,8 @@ const SHOULDER = 0.92;
 /** A drag shorter than this is a click. */
 const CLICK_PIXELS = 6;
 const LINE_METERS = 1.5;
+/** Meters from the middle that squads sent somewhere together end up. */
+const TOGETHER = 9;
 /** Stands in for a mouse button while a finger drags a squad. */
 const CARRY = 9;
 
@@ -250,11 +252,19 @@ export class Controls {
     // Several squads keep their places relative to each other.
     const cx = squads.reduce((a, s) => a + s.mx, 0) / squads.length;
     const cz = squads.reduce((a, s) => a + s.mz, 0) / squads.length;
+    // From all over the valley they come together.
+    const spread = Math.max(...squads.map((s) => Math.hypot(s.mx - cx, s.mz - cz)));
+    const k = this.match.supply && spread > TOGETHER ? TOGETHER / spread : 1;
     for (const s of squads) {
       this.chase.delete(s.id);
-      this.send({ squads: [s.id], kind: 'go', x: spot.x + s.mx - cx, z: spot.z + s.mz - cz });
+      this.send({ squads: [s.id], kind: 'go', x: spot.x + (s.mx - cx) * k, z: spot.z + (s.mz - cz) * k });
     }
     this.onOrder();
+  }
+
+  /** From the small map: the chosen squads walk to a place out of sight. */
+  sendFar(spot: Spot): void {
+    if (this.enabled) this.sendTo(spot, -999, -999);
   }
 
   private send(c: Command): void { this.match.command(this.side, c); }
@@ -334,7 +344,7 @@ export class Controls {
         const across = ((i % files) - (inRow - 1) / 2) * SHOULDER;
         const gx = x - fx * row * SHOULDER + fz * across;
         const gz = z - fz * row * SHOULDER - fx * across;
-        if (Math.abs(gx) > FIELD_X || gz < 0 || gz > FIELD_Z || n >= SQUAD_SIZE * 8) continue;
+        if (Math.abs(gx) > match.terrain.half || gz < 0 || gz > match.terrain.depth || n >= SQUAD_SIZE * 8) continue;
         this.lay(this.d, gx, gz);
         this.ghosts.setMatrixAt(n++, this.d.matrix);
       }

@@ -5,6 +5,8 @@
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { Match } from '../src/sim/match.ts';
+import { campaign } from '../src/sim/campaign.ts';
+import { VALLEY_GENERALS } from '../src/sim/generals.ts';
 import { opponent } from '../src/sim/opponent.ts';
 import * as Scripts from '../src/sim/players.ts';
 import type { TerrainKind } from '../src/sim/terrain.ts';
@@ -12,6 +14,8 @@ import type { TerrainKind } from '../src/sim/terrain.ts';
 const PLAYERS = {
   idle: () => Scripts.idle(), charge: () => Scripts.charge(), brace: () => Scripts.brace(),
   plan: () => Scripts.plan(), computer: () => opponent(),
+  first: VALLEY_GENERALS[0]!, second: VALLEY_GENERALS[1]!, third: VALLEY_GENERALS[2]!,
+  noTea: () => campaign({ rests: false }), noRaid: () => campaign({ raids: false }),
 };
 type Name = keyof typeof PLAYERS;
 type Row = [Name, Name, TerrainKind];
@@ -24,6 +28,12 @@ const ROWS: Row[] = [
   ['plan', 'charge', 'hill'], ['charge', 'plan', 'hill'],
   ['computer', 'computer', 'hill'], ['charge', 'computer', 'hill'], ['computer', 'charge', 'hill'], ['computer', 'plan', 'hill'], ['plan', 'computer', 'hill'], ['brace', 'computer', 'hill'],
   ['charge', 'brace', 'flat'], ['charge', 'brace', 'hill'], ['idle', 'computer', 'hill'],
+];
+
+/** Ten minutes each, so only when asked for: `npm run balance 24 valley`. */
+const VALLEY: Row[] = [
+  ['third', 'third', 'valley'], ['first', 'first', 'valley'], ['second', 'first', 'valley'], ['third', 'second', 'valley'],
+  ['third', 'first', 'valley'], ['third', 'noTea', 'valley'], ['third', 'noRaid', 'valley'],
 ];
 
 function run([a, b, terrain]: Row, n: number, from: number): string {
@@ -52,7 +62,7 @@ if (isMainThread) {
   const n = Number(process.argv[2] ?? 24);
   const only = process.argv[3];
   const from = Number(process.argv[4] ?? 1000);
-  const rows = ROWS.filter((r) => !only || r.join(' ').includes(only));
+  const rows = (only === 'valley' ? VALLEY : ROWS).filter((r) => !only || r.join(' ').includes(only));
   const out: string[] = [];
   let next = 0;
   const lane = async () => {

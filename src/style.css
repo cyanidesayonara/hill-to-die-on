@@ -49,6 +49,9 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
 #news b { background: var(--stamp); color: #fff; padding: 8px 10px; font-weight: normal; }
 #news span { padding: 8px 14px; }
 
+#map { position: fixed; display: none; right: 16px; bottom: 116px; width: 256px; height: 192px; border: 1px solid var(--ink); touch-action: none; cursor: crosshair; }
+#map.on { display: block; }
+
 #bottom { position: fixed; left: 16px; right: 16px; bottom: 14px; display: flex; justify-content: space-between; gap: 16px; pointer-events: none; }
 #squads, #orders { display: flex; pointer-events: auto; background: var(--paper); border: 1px solid var(--ink); }
 #squads button, #orders button { background: none; border: 0; border-right: 1px solid var(--rule); padding: 10px 14px; text-align: left; min-width: 118px; height: 88px; }
@@ -76,18 +79,24 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
 
 #card { position: fixed; inset: 0; display: none; place-items: center; background: rgb(38 35 31 / 0.35); padding: 20px; overflow: auto; }
 #card.on { display: grid; }
-#paper { background: var(--paper); border: 1px solid var(--ink); padding: 30px 36px; width: min(680px, 100%); box-shadow: 6px 6px 0 rgb(38 35 31 / 0.35); }
+#paper { background: var(--paper); border: 1px solid var(--ink); padding: 24px 34px; width: min(740px, 100%); box-shadow: 6px 6px 0 rgb(38 35 31 / 0.35); }
 #paper h1 { font-weight: normal; font-size: 38px; line-height: 1.05; margin: 0 0 6px; }
 #paper h2 { font-weight: normal; font-size: 21px; margin: 0 0 14px; }
 .rack { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; font-size: 16px; }
 .rack svg { width: 18px; height: 18px; margin-right: 8px; vertical-align: -3px; }
 .rack b { font-weight: normal; border-bottom: 1px solid var(--ink); }
-#paper p { font-size: 18px; line-height: 1.4; margin: 0 0 14px; }
-#paper table { width: 100%; border-collapse: collapse; margin: 14px 0 20px; font-size: 16px; }
-#paper th, #paper td { text-align: left; font-weight: normal; padding: 7px 8px 7px 0; border-top: 1px solid var(--rule); vertical-align: top; }
+#paper p { font-size: 17px; line-height: 1.35; margin: 0 0 12px; }
+#paper table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 16px; }
+#paper th, #paper td { text-align: left; font-weight: normal; padding: 5px 8px 5px 0; border-top: 1px solid var(--rule); vertical-align: top; }
 #paper thead th { border-top: 0; font-size: 14px; }
 #paper td.n, #paper th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.maps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 14px; }
+.maps button { background: none; border: 1px solid var(--ink); padding: 9px 12px; text-align: left; font-size: 18px; }
+.maps button small { display: block; font-size: 14px; opacity: 0.8; margin-top: 2px; }
+.maps button:hover { background: #e9e1cc; }
+.maps button.on { background: var(--ink); color: var(--paper); }
 #paper .go { background: var(--ink); color: var(--paper); border: 0; font-size: 20px; padding: 13px 26px; }
+#paper .back { background: none; border: 0; border-bottom: 1px solid var(--ink); font-size: 17px; padding: 4px 0; margin-left: 22px; }
 #paper .go:hover { background: #47413a; }
 #paper .note { font-size: 15px; opacity: 0.8; margin: 0 0 16px; }
 #paper blockquote { margin: 0 0 10px; font-size: 17px; line-height: 1.35; padding: 0; }
@@ -143,6 +152,11 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
   #paper table { font-size: 13px; margin: 6px 0 10px; }
   #paper th, #paper td { padding: 3px 6px 3px 0; }
   .rack { font-size: 13px; gap: 4px 16px; }
+  .maps { gap: 8px; margin-bottom: 8px; }
+  .maps button { font-size: 14px; padding: 5px 9px; }
+  .maps button small { font-size: 12px; }
+  /* Under the clock: the thumbs are at the bottom. */
+  #map { width: 136px; height: 102px; right: max(8px, env(safe-area-inset-right)); bottom: auto; top: calc(6px + env(safe-area-inset-top)); }
   /* Always in sight, however short the page around the game makes it. */
   #paper .go { font-size: 16px; padding: 9px 20px; position: sticky; bottom: 0; display: block; margin-left: auto; }
 }

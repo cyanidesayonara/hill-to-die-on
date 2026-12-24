@@ -60,10 +60,31 @@ const jobs: [number, Shot[]][] = [
   [8, [{ name: '4-topple', until: 'topple', close: 0.3 }, { name: '5-roll', until: 'roll', close: 0.32 }, { name: '6-sulk', until: 'sulk', close: 0.3 }, { name: '7-faceplant', until: 'faceplant', close: 0.3 }]],
   [9, [{ name: '8-late', seconds: 150 }, { name: '9-end', until: 'end' }]],
 ];
+/** The second map: the camp, a pass and all of it at once. */
+async function valley(): Promise<void> {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  page.on('pageerror', (e: Error) => errors.push(e.message));
+  await page.goto(`${page0}?seed=5&watch&map=valley&general=3`);
+  await page.waitForFunction('window.hill');
+  await page.evaluate('hill.takeClock()');
+  for (const [name, seconds, x, z, zoom] of [['v1-camp', 1, -36, 38, 1], ['v2-pass', 75, 0, 39, 0.8], ['v3-all', 0, 0, 40, 2.4], ['v4-late', 240, 0, 40, 2.4]] as const) {
+    await page.evaluate(([s, x, z, zoom]: number[]) => {
+      const h = (window as any).hill;
+      if (h.game.phase === 'intro') h.begin();
+      if (s) h.run(s);
+      h.stage.look(x, z, zoom);
+      h.draw(0.0001);
+    }, [seconds, x, z, zoom]);
+    await page.screenshot({ path: `${out}/${name}.png` });
+  }
+  await page.close();
+}
+
 await Promise.all([
   ...jobs.map(([seed, shots]) => film(seed, shots)),
   // Without color: can the two sides still be told apart?
   film(10, [{ name: 'gray', seconds: 40 }], undefined, undefined, true),
+  valley(),
 ]);
 await browser.close();
 console.log(errors.length ? `Errors on the page:\n${errors.join('\n')}` : `No errors on the page. Pictures are in ${out}`);
