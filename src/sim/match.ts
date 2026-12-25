@@ -80,6 +80,10 @@ export interface Squad {
   machine: Machine | null;
   /** The squad a thrower was told to throw at, or null for its own choice. */
   aim: number | null;
+  /** On a long way with nobody near, they walk as a column, front first. */
+  march: boolean;
+  /** Nobody from the other side is anywhere near. */
+  quiet: boolean;
 }
 
 export type Command =
@@ -204,7 +208,7 @@ export class Match {
         const squad: Squad = {
           side, id: q, arm, order: 'hold', x, z, fx: -home, fz: 0,
           files: Math.max(1, Math.ceil(size / 2)), target: null,
-          up: size, mx: x, mz: z, stamina: 1, contact: false, aim: null,
+          up: size, mx: x, mz: z, stamina: 1, contact: false, aim: null, march: false, quiet: true,
           // Not loaded yet, and neither side always throws first.
           machine: arm === 'thrower' ? { x, z, load: this.rng() * T.SACK_EVERY * 0.5 } : null,
         };
@@ -330,7 +334,7 @@ export class Match {
     // Told to go somewhere in the middle of a push, they push that way, and
     // a squad that is locked with another one has to wheel round to it.
     if (s.order !== 'push' || c.fx !== undefined) s.order = 'go';
-    if (s.order === 'go' && !s.contact) { s.fx = fx; s.fz = fz; }
+    if (s.order === 'go' && !s.contact && !s.march) { s.fx = fx; s.fz = fz; }
     this.settle(s);
     this.dress(s);
   }
@@ -358,17 +362,42 @@ export class Match {
     return [x, z];
   }
 
+  /** How many walk or stand side by side right now. */
+  private abreast(s: Squad): number {
+    return s.march ? Math.min(s.files, Math.max(1, Math.floor(T.MARCH_WIDTH / T.BUILD[s.arm].space))) : s.files;
+  }
+
+  /** Meters from the middle of a squad to its front rank. */
+  private half(s: Squad): number {
+    return ((Math.ceil(s.up / this.abreast(s)) - 1) / 2) * T.BUILD[s.arm].space;
+  }
+
+  /** From wide to deep and back, when the way is long and nobody is near. */
+  private column(s: Squad): void {
+    let march = false;
+    if (s.target && s.order === 'go' && !s.contact) {
+      const more = s.march ? 0 : T.MARCH_SURE;
+      const far = this.squadVia[s.side][s.id] !== null || len(s.target.x - s.mx, s.target.z - s.mz) > T.MARCH_FROM + more;
+      march = far && s.quiet;
+    }
+    if (march === s.march) return;
+    s.march = march;
+    if (!march && s.target) { s.fx = s.target.fx; s.fz = s.target.fz; }
+    this.settle(s);
+    this.dress(s);
+  }
+
   /** Puts the anchor where the squad really stands. */
   private settle(s: Squad): void {
     if (s.up === 0) return;
-    const depth = ((Math.ceil(s.up / s.files) - 1) / 2) * T.BUILD[s.arm].space;
+    const depth = this.half(s);
     s.x = s.mx + s.fx * depth;
     s.z = s.mz + s.fz * depth;
   }
 
   private slot(s: Squad, file: number, rank: number): [number, number] {
     const { space } = T.BUILD[s.arm];
-    const across = (file - (s.files - 1) / 2) * space;
+    const across = (file - (this.abreast(s) - 1) / 2) * space;
     const back = rank * space;
     // The right-hand side of the way they face is (fz, -fx).
     return [s.x - s.fx * back + s.fz * across, s.z - s.fz * back - s.fx * across];
@@ -377,7 +406,8 @@ export class Match {
   /** Gives everyone standing the nearest sensible place, front rank first. */
   private dress(s: Squad): void {
     const men = this.fighters.filter((f) => f.side === s.side && f.squad === s.id && f.state === 'up');
-    const files = Math.min(s.files, Math.max(1, men.length));
+    const wide = this.abreast(s);
+    const files = Math.min(wide, Math.max(1, men.length));
     // Whole millimeters, and whoever is further up the hill goes first when
     // two are level. With their numbers to decide, the front man of a column
     // stepped uphill in one country and downhill in the other. On the
@@ -391,7 +421,7 @@ export class Match {
       const row = men.slice(r * files, (r + 1) * files).sort((a, b) =>
         across(a) - across(b) || (ahead(b) - ahead(a)) * uphill || a.id - b.id);
       // A short last rank stands in the middle.
-      const shift = (s.files - row.length) / 2;
+      const shift = (wide - row.length) / 2;
       row.forEach((f, i) => { f.rank = r; f.file = i + shift; });
     }
   }
@@ -443,9 +473,18 @@ export class Match {
           continue;
         }
         s.mx /= s.up; s.mz /= s.up; s.stamina /= s.up;
+      }
+    }
+    // Only now, because squads look at where all the others stand.
+    for (const side of [0, 1] as const) {
+      for (const s of this.squads[side]) {
+        if (s.up === 0) continue;
+        if (this.steps % T.LOOK_EVERY === 1) {
+          const near = T.QUIET + (s.quiet ? 0 : T.MARCH_SURE);
+          s.quiet = this.squads[side === 0 ? 1 : 0].every((o) => o.up === 0 || len(o.mx - s.mx, o.mz - s.mz) > near);
+        }
         if (this.supply) this.lookAhead(this.supply, s);
       }
-      // Only now, because squads make room for where the others stand.
       for (const s of this.squads[side]) {
         if (s.up === 0) continue;
         if (this.wasUp[side][s.id] !== s.up) {
@@ -462,8 +501,22 @@ export class Match {
     const table = supply.table(s);
     this.tables[s.id]![s.side] = table;
     this.rest[s.side][s.id] = table ? T.TEA_REST : T.REST_POOR;
-    if (this.steps % T.LOOK_EVERY !== 1 && s.target) return;
-    this.squadVia[s.side][s.id] = s.target ? this.around(s.mx, s.mz, s.target.x, s.target.z) : null;
+    if (this.steps % T.LOOK_EVERY === 1 || !s.target) {
+      this.squadVia[s.side][s.id] = this.next(s);
+      this.column(s);
+    } else if (s.march && s.contact) this.column(s);
+  }
+
+  /** The next corner on the way of a squad. Its middle does the looking, so a
+   *  corner the front has reached is behind it. Without that, a long column
+   *  waited at the corner for its own tail. */
+  private next(s: Squad): { x: number; z: number } | null {
+    const to = s.target;
+    if (!to) return null;
+    const reached = this.half(s) + T.CORNER;
+    let via = this.around(s.mx, s.mz, to.x, to.z);
+    for (let k = 0; via && k < 4 && len(via.x - s.mx, via.z - s.mz) < reached; k++) via = this.around(via.x, via.z, to.x, to.z);
+    return via;
   }
 
   private around(x: number, z: number, tx: number, tz: number): { x: number; z: number } | null {
@@ -514,9 +567,8 @@ export class Match {
   }
 
   private moveAnchor(s: Squad): void {
-    const ranks = Math.ceil(s.up / s.files);
-    const { space, speed } = T.BUILD[s.arm];
-    const depth = ((ranks - 1) / 2) * space;
+    const { speed } = T.BUILD[s.arm];
+    const depth = this.half(s);
     const cx = s.mx + s.fx * depth;
     const cz = s.mz + s.fz * depth;
 
@@ -532,7 +584,7 @@ export class Match {
         s.order = 'hold';
         return;
       }
-      if (s.order === 'push' && d > 1) this.wheel(s, dx / d, dz / d);
+      if ((s.order === 'push' || s.march) && d > 1) this.wheel(s, dx / d, dz / d);
       // Worked out from where the squad stands and nothing else. When each
       // new order restarted the march, clicking often made a squad slow.
       const lead = Math.min(d, speed > 1 ? 1.5 * speed : 1.5);
@@ -627,8 +679,10 @@ export class Match {
         const d = Math.sqrt(d2) || 0.001;
         let nx = d2 > 0 ? dx / d : 1;
         let nz = d2 > 0 ? dz / d : 0;
-        const soft = a.state === 'back' || b.state === 'back' ? T.WALKBACK_SOFT
-          : a.state === 'roll' || b.state === 'roll' ? T.ROLL_SOFT : 1;
+        const back = a.state === 'back' || b.state === 'back';
+        const soft = back ? (foes ? T.WALKBACK_SOFT : T.PASSING_SOFT)
+          : a.state === 'roll' || b.state === 'roll' ? T.ROLL_SOFT
+            : this.passing(a, b, foes) ? T.PASSING_SOFT : 1;
         if (foes && a.state === 'up' && b.state === 'up') {
           const p = this.squads[a.side][a.squad]!;
           const q = this.squads[b.side][b.squad]!;
@@ -649,7 +703,10 @@ export class Match {
         const rvx = b.vx - a.vx;
         const rvz = b.vz - a.vz;
         const closing = -(rvx * nx + rvz * nz);
-        const push = Math.max(0, soft * (T.CONTACT_K * (reach - d) + T.CONTACT_DAMP * closing));
+        // Two who were passing can be inside each other when the shoving
+        // starts. The whole spring at once threw them apart.
+        const spring = Math.min(T.CONTACT_K * (reach - d), T.PACKED);
+        const push = Math.max(0, soft * (spring + T.CONTACT_DAMP * closing));
         ax[i]! -= push * nx; az[i]! -= push * nz;
         ax[j]! += push * nx; az[j]! += push * nz;
 
@@ -709,6 +766,20 @@ export class Match {
     }
   }
 
+  /** Do these two let each other through? Opponents if both want to be
+   *  elsewhere. Friends if one of them is on the march, who also steps over
+   *  people who sit. Never on the mountain: squads that may stand in one spot
+   *  did, and the best general went from 57 to 5 down to 32 to 25. */
+  private passing(a: Fighter, b: Fighter, foes: boolean): boolean {
+    const p = this.squads[a.side][a.squad]!;
+    const q = this.squads[b.side][b.squad]!;
+    const leaves = (s: Squad) => s.order === 'go' || s.order === 'fallback';
+    if (a.state !== 'up') return b.state === 'up' && q.march;
+    if (b.state !== 'up') return p.march;
+    if (foes) return leaves(p) && leaves(q);
+    return p.march || q.march;
+  }
+
   /** A pony at a gallop, (nx, nz) the way it runs into somebody. */
   private trample(rider: Fighter, o: Fighter, closing: number, nx: number, nz: number): void {
     const met = -(nx * o.fx + nz * o.fz) > 0.4 && (o.arm === 'pole' || this.squads[o.side][o.squad]!.order === 'brace');
@@ -718,7 +789,7 @@ export class Match {
 
   /** Where to go for a place that may be on the other side of a rock. */
   private lost(f: Fighter, x: number, z: number): [number, number] {
-    if (this.steps % T.LOOK_EVERY === 1) this.via[f.id] = len(x - f.x, z - f.z) > 2.5 ? this.around(f.x, f.z, x, z) : null;
+    if (this.steps % T.LOOK_EVERY === 1) this.via[f.id] = this.around(f.x, f.z, x, z);
     const via = this.via[f.id];
     return via ? [via.x, via.z] : [x, z];
   }
@@ -763,7 +834,7 @@ export class Match {
     let w = len(wx, wz);
     if (w > 0.001) {
       const climb = (wx * gx + wz * gz) / w;
-      top *= (0.6 + 0.4 * f.stamina) * clamp(1 - T.CLIMB_SLOW * climb, 0.4, 1.25);
+      top = Math.max(s.quiet && order === 'go' ? T.CRAWL : 0, top * (0.6 + 0.4 * f.stamina) * clamp(1 - T.CLIMB_SLOW * climb, 0.4, 1.25));
     }
     if (w > top) { wx *= top / w; wz *= top / w; w = top; }
 
@@ -903,9 +974,11 @@ export class Match {
 
   private walkBack(f: Fighter, cx: number, cz: number, gx: number, gz: number, dt: number): void {
     const s = this.squads[f.side][f.squad]!;
-    const back = Math.ceil(Math.max(1, s.up) / s.files) * T.BUILD[s.arm].space + 0.4;
+    const back = Math.ceil(Math.max(1, s.up) / this.abreast(s)) * T.BUILD[s.arm].space + 0.4;
     let tx = clamp(s.x - s.fx * back, -this.terrain.half + 1, this.terrain.half - 1);
     let tz = clamp(s.z - s.fz * back, 1, this.terrain.depth - 1);
+    // Behind a squad with its back to a rock is inside the rock.
+    if (this.supply) ({ x: tx, z: tz } = footing(tx, tz));
     const left = len(tx - f.x, tz - f.z);
     if (this.supply) [tx, tz] = this.lost(f, tx, tz);
     const dx = tx - f.x;
