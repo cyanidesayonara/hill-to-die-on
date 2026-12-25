@@ -5,7 +5,7 @@ import type { Arm, Fighter, Match, Side } from '../sim/match.ts';
 import { BUILD } from '../sim/tuning.ts';
 import { paint } from './ground.ts';
 import { Ponies, SADDLE, Throwers } from './heavy.ts';
-import { COAT, COAT_LIGHT, HAT, SKIN, TROUSERS } from './look.ts';
+import { BEHIND, COAT, COAT_LIGHT, HAT, SKIN, TROUSERS } from './look.ts';
 import { newGrip, swing as swingArms, weaponShape, type Grip } from './weapons.ts';
 
 /** Bigger than the bodies the match counts, so faces read from the camera.
@@ -173,6 +173,19 @@ export class Crowd {
         set.arm.setColorAt(i * 2 + 1, this.c);
       });
       this.parts.push(set);
+      // The rock in the valley hides whoever walks behind it. Drawn after the
+      // ground and before the people, so that nobody shines through a friend.
+      if (match.supply) {
+        for (const part of [set.body, set.head]) {
+          const through = new THREE.InstancedMesh(part.geometry, new THREE.MeshBasicMaterial({
+            color: COAT_LIGHT[side], depthFunc: THREE.GreaterDepth, depthWrite: false,
+          }), n / 2);
+          through.instanceMatrix = part.instanceMatrix;
+          through.renderOrder = BEHIND + 1;
+          through.frustumCulled = false;
+          scene.add(through);
+        }
+      }
       for (const arm of ['shield', 'pole', 'mallet', 'sling'] as const) {
         const hands = mine.filter((f) => f.arm === arm);
         if (hands.length === 0) continue;

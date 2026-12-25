@@ -112,6 +112,13 @@ async function orders(): Promise<void> {
   await page.keyboard.press('w');
   await pass(0.1);
   check('until told to stop', (await look()).chase === 1 && (await look()).orders[2] === 'hold');
+  await page.evaluate(() => {
+    const { match } = (window as any).hill.game;
+    for (const f of match.fighters) if (f.side === 0 && f.squad === 3) Object.assign(f, { state: 'sulk', since: 0, until: 5 });
+  });
+  await pass(1);
+  await page.evaluate('hill.draw(0.1)');
+  check('and a squad that is down forgets whom it was after', (await look()).chase === 0);
 
   await page.keyboard.press('6');
   p = await spot(1, 0);
@@ -125,7 +132,19 @@ async function orders(): Promise<void> {
   await page.keyboard.press('p');
   await pass(0);
   check('P says it is paused', (await page.textContent('#clock')) === 'Paused');
-  await page.keyboard.press('p');
+  await page.keyboard.press('2');
+  p = await ground(-9, 20);
+  await page.mouse.click(p.x, p.y, { button: 'right' });
+  const shown = await page.evaluate(() => {
+    const h = (window as any).hill;
+    const { x } = h.stage.want;
+    h.draw(0, 0.1);
+    return { target: h.game.match.squads[0][1].target, marks: h.game.controls.ghosts.count, x };
+  });
+  check('orders given in a pause show at once', shown.target !== null && Math.abs(shown.target.x + 9) < 1 && shown.marks > 0);
+  await page.click('#clock');
+  await pass(0);
+  check('the clock is a button that goes on', (await page.textContent('#clock')) !== 'Paused');
 
   const zoomed = await page.evaluate('hill.stage.want.zoom');
   await page.mouse.wheel(0, -300);
@@ -201,7 +220,8 @@ async function goAgain(): Promise<void> {
     const h = (window as any).hill;
     h.run(20);
     h.draw(1 / 60);
-    return { geometries: h.stage.renderer.info.memory.geometries, things: h.stage.scene.children.length };
+    const { geometries, textures } = h.stage.renderer.info.memory;
+    return { geometries, textures, things: h.stage.scene.children.length };
   });
   await page.click('.go');
   const first = await kept();
@@ -217,7 +237,29 @@ async function goAgain(): Promise<void> {
   await page.click('.back');
   check('the end card leads back to the maps', (await phase()) === 'intro' && (await page.locator('.maps').count()) === 1);
   check(`nothing is left behind (${JSON.stringify(first)}, then ${JSON.stringify(later)})`,
-    later.things === first.things && later.geometries <= first.geometries + 1);
+    later.things === first.things && later.geometries <= first.geometries + 1 && later.textures <= first.textures);
+}
+
+/** A general who was beaten stays beaten, also after the page is closed. */
+async function remember(): Promise<void> {
+  const page = await open();
+  const win = async () => page.evaluate(() => {
+    const h = (window as any).hill;
+    h.game.match.time = 179;
+    h.game.match.border.fill(9);
+    h.run(2);
+    for (let i = 0; i < 20; i++) h.draw(0.1);
+  });
+  await page.click('.go');
+  await win();
+  await page.reload();
+  check('the next general is still there after a visit', (await page.textContent('#paper')).includes('general 2 of 4'));
+  await page.click('.maps button[data-map=valley]');
+  check('and the other map has its own', !(await page.textContent('#paper')).includes('has sent general'));
+  await page.click('.maps button[data-map=hill]');
+  await page.click('.met .back');
+  await page.reload();
+  check('and the first one comes back when asked', !(await page.textContent('#paper')).includes('has sent general'));
 }
 
 /** The second map: chosen on the first page, and most of it out of sight. */
@@ -272,9 +314,18 @@ async function valley(touch: boolean): Promise<void> {
   check(`${name}: a card pressed twice finds its squad`, Math.abs(now.look.x - now.x[0]) < 12);
   await pass(17);
   check(`${name}: and the squad gets there`, Math.abs((await state()).x[1]) < 8);
+  // Everybody looks at the camp while that squad meets whoever comes.
+  await page.evaluate('hill.stage.look(-44, 38, 0.6)');
+  const called = () => page.evaluate(() => (window as any).hill.game.alarm.last);
+  for (let i = 0; i < 40 && !(await called()); i++) await pass(1);
+  const call = await called();
+  check(`${name}: trouble out of sight calls the player`, call !== null && (await page.locator('#squads button.call').count()) === (call.squad === null ? 0 : 1));
+  if (touch) { await press('#squads button:nth-child(2)'); await press('#squads button:nth-child(2)'); } else await page.keyboard.press(' ');
+  now = await state();
+  check(`${name}: and is one press away`, Math.abs(now.look.x - (touch ? now.x[1] : call.x)) < 12);
 }
 
-await Promise.all([orders(), goAgain(), fingers(), valley(false), valley(true)]);
+await Promise.all([orders(), goAgain(), remember(), fingers(), valley(false), valley(true)]);
 await browser.close();
 if (problems.length) { console.log(`\n${problems.length} problems:\n${problems.join('\n')}`); process.exit(1); }
 console.log('\nEverything arrives, and the page never touches the network.');

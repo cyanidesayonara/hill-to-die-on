@@ -73,6 +73,13 @@ export const LINE_KEEPING = 0.8;
 export const GRAPPLE = 0.5;
 /** Someone walking back squeezes past everybody. They are out of the war. */
 export const WALKBACK_SOFT = 0.1;
+/** A squad on the march gets past its friends, and so do two opponents who
+ *  both want to be elsewhere. At 0.1 two people side by side still stop
+ *  a third, and two thrower crews once stood nose to nose for three minutes. */
+export const PASSING_SOFT = 0.01;
+/** The most that two people press each other apart. A whole squad heaving
+ *  comes to less, so it only counts for those who stood in the same spot. */
+export const PACKED = 60;
 
 // Legs --------------------------------------------------------------------
 
@@ -103,6 +110,9 @@ export const SHOVE_SPEED = 0.65;
 export const WALKBACK_SPEED = 2.4;
 /** Speed lost per unit of grade when climbing. */
 export const CLIMB_SLOW = 1.5;
+/** Nobody walks slower than this, or a tired pony on a rock face looks broken.
+ *  Only with no opponents near: in a shove it paid to be exhausted. */
+export const CRAWL = 0.4;
 
 /** How fast a whole squad can wheel, in radians a second. Free to turn when
  *  nobody is in the way, slow when locked. Squads used to spin on the spot in
@@ -329,6 +339,11 @@ export const FALLBACK_METERS = 6;
 /** Speed of a post with one unopposed fighter on it. */
 export const POST_RATE = 0.35;
 export const POST_MAX_SPEED = 0.8;
+/** Meters to an opposing squad within which whoever walks past moves no posts.
+ *  They have to push, or stand there. Without this, walking into people and
+ *  never pushing beat the best general 19 to 12: enough of them slipped
+ *  through and took the border along. */
+export const PASSING_BY = 5;
 /** How far along the line one fighter reaches. */
 export const POST_REACH = 1.3;
 /** The tape between the posts pulls stragglers along. */
@@ -402,3 +417,17 @@ export const VALLEY_REACH = 3;
 export const VALLEY_START = { foot: 41, rear: 47, gap: 6.5 } as const;
 /** Steps between two looks at the way round. */
 export const LOOK_EVERY = 15;
+/** Meters from a corner at which it counts as reached. */
+export const CORNER = 0.8;
+/**
+ * A squad with a long way to go and nobody near walks as a column. Sent off as
+ * a wide line, the ends stood against the rock and held everybody back.
+ */
+/** Meters the column is wide: four on foot, two riders. */
+export const MARCH_WIDTH = 4;
+/** Meters still to go for that to be worth it, and to the nearest opponents
+ *  for things to be quiet. MARCH_SURE on top to begin with, so that nobody
+ *  changes their mind twice. */
+export const MARCH_FROM = 5;
+export const QUIET = 9;
+export const MARCH_SURE = 3;

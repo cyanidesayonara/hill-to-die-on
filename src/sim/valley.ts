@@ -210,8 +210,11 @@ function field(to: number): Float32Array {
 const AHEAD = 16;
 
 /** Where to walk now to end up at (tx, tz): the place itself if nothing is in
- *  the way, and otherwise the furthest point of the way round in sight. */
-export function toward(x: number, z: number, tx: number, tz: number): Spot {
+ *  the way, and otherwise the furthest point of the way round in sight. From
+ *  one middle hut to the next both ways round the rock are equally long. Then
+ *  it is the one round their own side, -1 or 1: everybody used to go left,
+ *  which is a quiet walk for one country and past the camp of the other. */
+export function toward(x: number, z: number, tx: number, tz: number, home: number): Spot {
   if (clear(x, z, tx, tz)) return { x: tx, z: tz };
   const to = cellAt(tx, tz);
   const far = field(to);
@@ -222,7 +225,7 @@ export function toward(x: number, z: number, tx: number, tz: number): Spot {
     let best = c;
     neighbors(c, (n) => {
       const d = far[n]! - far[best]!;
-      if (d < 0 || (d === 0 && best !== c && better(n, best))) best = n;
+      if (d < 0 || (d === 0 && best !== c && (better(n, best) || (!better(best, n) && (cellX(n) - cellX(best)) * home > 0)))) best = n;
     });
     if (best === c) break;
     c = best;

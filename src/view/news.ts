@@ -9,8 +9,8 @@ import { COUNTRY, other } from './look.ts';
  */
 export const LINES = {
   opening: [
-    'Live from the hill: {us} and {them} open talks. The talks are mostly leaning.',
-    'Both governments confirm the hill is worthless and theirs.',
+    'Live from the {place}: {us} and {them} open talks. The talks are mostly leaning.',
+    'Both governments confirm the {place} is worthless and theirs.',
     'Weapons are banned under the treaty. The mallets are described as furniture.',
   ],
   gain: [
@@ -40,7 +40,7 @@ export const LINES = {
   ],
   hats: [
     '{us} hat ministry insists there is no hat shortage.',
-    'Hats on the hill now outnumber reasons for being on the hill.',
+    'Hats in the mud now outnumber reasons for being in it.',
   ],
   hut: [
     '{us} ministry: it is not a hut. It is a roof that happens to have walls.',
@@ -116,17 +116,19 @@ export class News {
       (this.used.get(a) ?? 0) - (this.used.get(b) ?? 0) || Math.random() - 0.5);
     const line = pool[0]!;
     this.used.set(line, (this.used.get(line) ?? 0) + 1);
-    return fill(line, side);
+    return fill(line, side, place(this.match));
   }
 }
 
-export const fill = (line: string, side: Side): string =>
-  line.replaceAll('{us}', COUNTRY[side]).replaceAll('{them}', COUNTRY[other(side)]);
+const place = (m: Match): string => (m.supply ? 'valley' : 'hill');
+
+export const fill = (line: string, side: Side, where = 'hill'): string =>
+  line.replaceAll('{us}', COUNTRY[side]).replaceAll('{them}', COUNTRY[other(side)]).replaceAll('{place}', where);
 
 /** Both governments always win. Only the reason changes. */
 export function statement(match: Match, side: Side): string {
   const g = side === 0 ? match.gained : -match.gained;
-  if (match.winner === null) return 'Victory. The hill is exactly where we wanted it.';
+  if (match.winner === null) return `Victory. The ${place(match)} is exactly where we wanted it.`;
   if (g > 0) return `Victory. We have taken ${g.toFixed(1)} meters of gravel and will take questions tomorrow.`;
   return `Victory. The enemy is now ${(-g).toFixed(1)} meters further from his own kitchen.`;
 }

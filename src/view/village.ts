@@ -5,7 +5,7 @@ import type { Supply } from '../sim/supply.ts';
 import { TEA_MOST } from '../sim/tuning.ts';
 import { along, CAMP, ROADS } from '../sim/valley.ts';
 import { paint } from './ground.ts';
-import { COAT, COAT_LIGHT, HAT, SKIN } from './look.ts';
+import { BEHIND, COAT, COAT_LIGHT, HAT, SKIN } from './look.ts';
 
 const WOOD = 0x8a6a43;
 const TEA = 0xb8341b;
@@ -67,6 +67,7 @@ export class Village {
     const m = new THREE.Mesh(g, this.material);
     m.castShadow = true;
     m.receiveShadow = true;
+    m.renderOrder = BEHIND;
     return m;
   }
 

@@ -19,19 +19,31 @@ test('the same way round for both countries, and it always arrives', () => {
     const tz = 1.5 + rng() * (DEPTH - 3);
     if (blocked(x, z) || blocked(tx, tz)) continue;
     walks++;
-    const there = toward(x, z, tx, tz);
-    const mirrored = toward(-x, z, -tx, tz);
+    const there = toward(x, z, tx, tz, -1);
+    const mirrored = toward(-x, z, -tx, tz, 1);
     expect(mirrored.x).toBeCloseTo(-there.x, 9);
     expect(mirrored.z).toBe(there.z);
     let steps = 0;
     for (; steps < 700 && Math.hypot(tx - x, tz - z) > 1; steps++) {
-      const p = toward(x, z, tx, tz);
+      const p = toward(x, z, tx, tz, -1);
       const d = Math.hypot(p.x - x, p.z - z) || 1;
       const nx = x + ((p.x - x) / d) * Math.min(0.5, d);
       const nz = z + ((p.z - z) / d) * Math.min(0.5, d);
       if (!blocked(nx, nz)) { x = nx; z = nz; } else if (!blocked(nx, z)) x = nx; else if (!blocked(x, nz)) z = nz;
     }
     expect(steps).toBeLessThan(700);
+  }
+});
+
+// Both ways round the rock are equally long there, and both took the left one.
+test('from one middle hut to the next everybody goes round their own side', () => {
+  const middle = SITES.filter((s) => s.x === 0);
+  for (const from of middle) {
+    for (const to of middle) {
+      if (from === to) continue;
+      expect(toward(from.x, from.z, to.x, to.z, -1).x).toBeLessThan(0);
+      expect(toward(from.x, from.z, to.x, to.z, 1).x).toBeGreaterThan(0);
+    }
   }
 });
 

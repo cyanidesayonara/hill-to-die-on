@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Command, Match, Side, Squad } from '../sim/match.ts';
 import { shoveAt } from '../sim/players.ts';
-import { SQUAD_SIZE } from '../sim/tuning.ts';
+import { BUILD } from '../sim/tuning.ts';
 import type { Crowd } from './crowd.ts';
 import { COAT_LIGHT } from './look.ts';
 import type { Stage } from './stage.ts';
@@ -9,12 +9,13 @@ import type { Stage } from './stage.ts';
 type Spot = { x: number; z: number };
 export type Kind = 'push' | 'hold' | 'brace' | 'fallback';
 const KEYS: Record<string, Kind> = { KeyQ: 'push', KeyW: 'hold', KeyE: 'brace', KeyR: 'fallback' };
-const SHOULDER = 0.92;
 /** A drag shorter than this is a click. */
 const CLICK_PIXELS = 6;
 const LINE_METERS = 1.5;
 /** Meters from the middle that squads sent somewhere together end up. */
 const TOGETHER = 9;
+/** Seconds between two orders to a squad that is after somebody. */
+const CHASE_EVERY = 0.5;
 /** Stands in for a mouse button while a finger drags a squad. */
 const CARRY = 9;
 
@@ -44,6 +45,8 @@ export class Controls {
   onOrder: () => void = () => {};
   onPause: () => void = () => {};
   onMute: () => void = () => {};
+  /** The space bar: look where somebody last called for help. */
+  onHelp: () => void = () => {};
 
   constructor(match: Match, stage: Stage, crowd: Crowd, box: HTMLElement, signal: AbortSignal) {
     this.match = match;
@@ -78,7 +81,9 @@ export class Controls {
     addEventListener('pointerup', (e) => { if (!this.lift(e)) this.release(e); }, { signal });
     addEventListener('pointercancel', (e) => { this.lift(e); this.cancel(); }, { signal });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
-    canvas.addEventListener('wheel', (e) => {
+    // Also over the cards and buttons, but the pages before and after scroll.
+    addEventListener('wheel', (e) => {
+      if (!this.enabled) return;
       e.preventDefault();
       stage.zoomBy(Math.exp(Math.sign(e.deltaY) * 0.13), stage.ground(e.clientX, e.clientY) ?? undefined);
     }, { passive: false, signal });
@@ -116,6 +121,7 @@ export class Controls {
     const kind = KEYS[e.code];
     if (kind) this.order(kind);
     if (e.code === 'Escape') this.cancel();
+    if (e.code === 'Space') this.onHelp();
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   }
 
@@ -249,17 +255,21 @@ export class Controls {
       this.onOrder();
       return;
     }
-    // Several squads keep their places relative to each other.
-    const cx = squads.reduce((a, s) => a + s.mx, 0) / squads.length;
-    const cz = squads.reduce((a, s) => a + s.mz, 0) / squads.length;
-    // From all over the valley they come together.
-    const spread = Math.max(...squads.map((s) => Math.hypot(s.mx - cx, s.mz - cz)));
-    const k = this.match.supply && spread > TOGETHER ? TOGETHER / spread : 1;
-    for (const s of squads) {
+    for (const { s, x, z } of this.places(squads, spot)) {
       this.chase.delete(s.id);
-      this.send({ squads: [s.id], kind: 'go', x: spot.x + (s.mx - cx) * k, z: spot.z + (s.mz - cz) * k });
+      this.send({ squads: [s.id], kind: 'go', x, z });
     }
     this.onOrder();
+  }
+
+  /** Several squads sent to one spot keep their places relative to each other.
+   *  From all over the valley they come together. */
+  private places(squads: Squad[], spot: Spot): { s: Squad; x: number; z: number }[] {
+    const cx = squads.reduce((a, s) => a + s.mx, 0) / squads.length;
+    const cz = squads.reduce((a, s) => a + s.mz, 0) / squads.length;
+    const spread = Math.max(...squads.map((s) => Math.hypot(s.mx - cx, s.mz - cz)));
+    const k = this.match.supply && spread > TOGETHER ? TOGETHER / spread : 1;
+    return squads.map((s) => ({ s, x: spot.x + (s.mx - cx) * k, z: spot.z + (s.mz - cz) * k }));
   }
 
   /** From the small map: the chosen squads walk to a place out of sight. */
@@ -287,7 +297,7 @@ export class Controls {
     return squads.map((squad, i) => ({
       squad, fx, fz,
       x: a.x + ux * share * (i + 0.5), z: a.z + uz * share * (i + 0.5),
-      files: Math.min(squad.up, Math.max(1, Math.floor(share / SHOULDER + 0.25))),
+      files: Math.min(squad.up, Math.max(1, Math.floor(share / BUILD[squad.arm].space + 0.25))),
     }));
   }
 
@@ -316,13 +326,15 @@ export class Controls {
       (Number(this.held.has('ArrowUp')) - Number(this.held.has('ArrowDown'))) * speed);
 
     if (match.time >= this.nextChase) {
-      this.nextChase = match.time + 0.5;
+      this.nextChase = match.time + CHASE_EVERY;
       for (const [id, foe] of this.chase) {
         const s = match.squads[this.side][id]!;
         const o = match.squads[this.side === 0 ? 1 : 0][foe]!;
         // Any other order from the player has already ended the chase.
-        if (o.up === 0) { this.chase.delete(id); continue; }
-        if (s.up > 0) shoveAt(match, s, o);
+        // A squad that was shoved over to the last one gathers first, or they
+        // would run back into it one by one.
+        if (o.up === 0 || s.up === 0) { this.chase.delete(id); continue; }
+        shoveAt(match, s, o);
       }
     }
 
@@ -337,14 +349,15 @@ export class Controls {
     this.rings.instanceMatrix.needsUpdate = true;
 
     n = 0;
-    const ghost = (x: number, z: number, fx: number, fz: number, files: number, up: number) => {
+    const ghost = ({ up, arm }: Squad, x: number, z: number, fx: number, fz: number, files: number) => {
+      const { space } = BUILD[arm];
       for (let i = 0; i < up; i++) {
         const row = Math.floor(i / files);
         const inRow = Math.min(files, up - row * files);
-        const across = ((i % files) - (inRow - 1) / 2) * SHOULDER;
-        const gx = x - fx * row * SHOULDER + fz * across;
-        const gz = z - fz * row * SHOULDER - fx * across;
-        if (Math.abs(gx) > match.terrain.half || gz < 0 || gz > match.terrain.depth || n >= SQUAD_SIZE * 8) continue;
+        const across = ((i % files) - (inRow - 1) / 2) * space;
+        const gx = x - fx * row * space + fz * across;
+        const gz = z - fz * row * space - fx * across;
+        if (Math.abs(gx) > match.terrain.half || gz < 0 || gz > match.terrain.depth || n >= match.fighters.length) continue;
         this.lay(this.d, gx, gz);
         this.ghosts.setMatrixAt(n++, this.d.matrix);
       }
@@ -354,10 +367,7 @@ export class Controls {
     // Carried by a finger: show where they would go.
     if (this.enabled && this.down?.button === CARRY && this.dragged()) {
       const to = this.stage.ground(this.mouse.x, this.mouse.y);
-      const mine = this.mine();
-      const cx = mine.reduce((a, s) => a + s.mx, 0) / mine.length;
-      const cz = mine.reduce((a, s) => a + s.mz, 0) / mine.length;
-      if (to) for (const s of mine) ghost(to.x + s.mx - cx, to.z + s.mz - cz, s.fx, s.fz, s.files, s.up);
+      if (to) for (const { s, x, z } of this.places(this.mine(), to)) ghost(s, x, z, s.fx, s.fz, s.files);
     }
     const plans = drawing ? this.layout(this.down!.spot!, drawing) : [];
     this.arrows.forEach((arrow, id) => {
@@ -366,13 +376,13 @@ export class Controls {
       arrow.visible = false;
       if (!this.enabled || !this.selected.has(id) || s.up === 0) return;
       if (p) {
-        ghost(p.x, p.z, p.fx, p.fz, p.files, s.up);
+        ghost(s, p.x, p.z, p.fx, p.fz, p.files);
         this.lay(arrow, p.x + p.fx * 0.9, p.z + p.fz * 0.9, Math.atan2(-p.fx, p.fz));
         arrow.visible = true;
       } else if (s.order === 'push') {
         this.lay(arrow, s.x + s.fx * 0.8, s.z + s.fz * 0.8, Math.atan2(-s.fx, s.fz));
         arrow.visible = true;
-      } else if (s.target) ghost(s.target.x, s.target.z, s.target.fx, s.target.fz, s.files, s.up);
+      } else if (s.target) ghost(s, s.target.x, s.target.z, s.target.fx, s.target.fz, s.files);
     });
     this.ghosts.count = n;
     this.ghosts.instanceMatrix.needsUpdate = true;

@@ -66,6 +66,14 @@ export class Sound {
     for (const d of [0, 0.22]) this.tone('square', 2350, 2300, d ? 0.5 : 0.14, 0.07, d);
   }
 
+  /** A bell for somebody in trouble out of sight. */
+  bell(): void {
+    for (const d of [0, 0.18]) {
+      this.tone('sine', 1040, 1030, 0.5, 0.16, d);
+      this.tone('sine', 2490, 2480, 0.25, 0.05, d);
+    }
+  }
+
   click(): void { this.tone('triangle', 420, 300, 0.07, 0.12); }
 
   update(match: Match): void {
