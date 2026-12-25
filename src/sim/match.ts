@@ -176,6 +176,8 @@ export class Match {
   private readonly hurtZ: Float64Array;
   private readonly spoiled: Uint8Array;
   private readonly pull: Float64Array;
+  /** How far each country's huts want every post. */
+  private readonly beyond: [Float64Array, Float64Array];
   private readonly old: Float64Array;
   private readonly across: number[];
   private readonly radius: Float64Array;
@@ -199,6 +201,7 @@ export class Match {
     this.seconds = options.seconds ?? this.terrain.seconds;
     this.border = new Float64Array(this.terrain.depth + 1);
     this.pull = new Float64Array(this.border.length);
+    this.beyond = [new Float64Array(this.border.length), new Float64Array(this.border.length)];
     this.old = new Float64Array(this.border.length);
     const squads = options.squads ?? T.RACK.length;
     for (const side of [0, 1] as const) {
@@ -524,13 +527,13 @@ export class Match {
     const to = s.target;
     if (!to) return null;
     const reached = this.half(s) + T.CORNER;
-    let via = this.around(s.mx, s.mz, to.x, to.z);
-    for (let k = 0; via && k < 4 && len(via.x - s.mx, via.z - s.mz) < reached; k++) via = this.around(via.x, via.z, to.x, to.z);
+    let via = this.around(s.side, s.mx, s.mz, to.x, to.z);
+    for (let k = 0; via && k < 4 && len(via.x - s.mx, via.z - s.mz) < reached; k++) via = this.around(s.side, via.x, via.z, to.x, to.z);
     return via;
   }
 
-  private around(x: number, z: number, tx: number, tz: number): { x: number; z: number } | null {
-    const p = toward(x, z, tx, tz);
+  private around(side: Side, x: number, z: number, tx: number, tz: number): { x: number; z: number } | null {
+    const p = toward(x, z, tx, tz, side === 0 ? -1 : 1);
     return p.x === tx && p.z === tz ? null : p;
   }
 
@@ -799,7 +802,7 @@ export class Match {
 
   /** Where to go for a place that may be on the other side of a rock. */
   private lost(f: Fighter, x: number, z: number): [number, number] {
-    if (this.steps % T.LOOK_EVERY === 1) this.via[f.id] = this.around(f.x, f.z, x, z);
+    if (this.steps % T.LOOK_EVERY === 1) this.via[f.id] = this.around(f.side, f.x, f.z, x, z);
     const via = this.via[f.id];
     return via ? [via.x, via.z] : [x, z];
   }
@@ -1244,15 +1247,27 @@ export class Match {
       const tape = ((l + r) / 2 - old[i]!) * T.TAPE_PULL;
       b[i] = clamp(old[i]! + (v + tape) * dt, -most, most);
     }
-    // The line goes round a hut on the far side, whoever stands there.
-    for (const h of this.supply?.huts ?? []) {
+    // The line goes round a hut on the far side, whoever stands there. Behind
+    // each other's huts both countries want the same post, and then neither hut
+    // moves it. Going hut by hut, the one furthest right always won.
+    if (!this.supply) return;
+    const [mine, theirs] = this.beyond;
+    mine.fill(-Infinity);
+    theirs.fill(Infinity);
+    for (const h of this.supply.huts) {
       if (h.owner === null) continue;
-      const dir = h.owner === 0 ? 1 : -1;
-      const beyond = h.site.x + dir * T.HUT_BEYOND;
       for (let i = h.site.z - T.HUT_POSTS; i <= h.site.z + T.HUT_POSTS; i++) {
-        const short = (beyond - old[i]!) * dir;
-        if ((beyond - b[i]!) * dir > 0) b[i] = short > 0 ? old[i]! + dir * Math.min(short, T.POST_MAX_SPEED * dt) : beyond;
+        if (h.owner === 0) mine[i] = Math.max(mine[i]!, h.site.x + T.HUT_BEYOND);
+        else theirs[i] = Math.min(theirs[i]!, h.site.x - T.HUT_BEYOND);
       }
+    }
+    const step = T.POST_MAX_SPEED * dt;
+    for (let i = 0; i < b.length; i++) {
+      const lo = mine[i]!;
+      const hi = theirs[i]!;
+      if (lo > hi) continue;
+      if (b[i]! < lo) b[i] = Math.min(lo, Math.max(b[i]!, old[i]! + step));
+      if (b[i]! > hi) b[i] = Math.max(hi, Math.min(b[i]!, old[i]! - step));
     }
   }
 }

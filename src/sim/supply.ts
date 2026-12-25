@@ -145,7 +145,7 @@ export class Supply {
     let best: Hut | null = null;
     for (const h of this.huts) {
       if (h.owner !== s.side || h.tea <= 0 || len(s.mx - h.site.x, s.mz - h.site.z) > T.TEA_NEAR) continue;
-      if (!best || h.tea > best.tea) best = h;
+      if (!best || h.tea > best.tea || (h.tea === best.tea && h.site.from[s.side] < best.site.from[s.side])) best = h;
     }
     return best;
   }

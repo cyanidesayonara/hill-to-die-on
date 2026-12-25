@@ -84,11 +84,13 @@ What orders do, with bare hands: push beats hold, brace beats push, fresh beats 
 - **Riders and a thrower came on top of the four squads.** They are what the scripts needed to have more than one good idea. Nothing ever happens to a pony: when its rider falls off, it stops for grass until he is back. A crew that is chased off walks back to its machine before it does anything else.
 - **Patience is not the answer to everything any more.** Digging in until they tire and then shoving used to beat the same plan without it 29 to 0. Sacks are twice as hard on whoever has dug in, and now it is 27 to 28. What decides is looking up: a plan that steps out of the red rings beats one that does not 39 to 1.
 - **Four generals, each better than the last.** The first only knows how to charge, and keeps his riders for the parade. Beat him and the next one comes: one who thinks but ignores what squads carry, one who plays the scripted plan slowly, without patience and without looking up, and one who plays all of it. Lose twice and the one before is back. This is the difficulty setting, without a menu. It was two generals, but on the mountain the first beat a charge 39 to 1, which is no welcome for someone new, and the second beat the first 40 to 0.
+- **Walking past people moves no posts.** Never pushing, and only ever sending everybody to a spot behind the other side, beat the best general 19 to 12. Most of them fell, but falling costs no gravel, and those who slipped through took the border along. Within 5 meters of an opposing squad a post now only moves for people who push or stand. The same trick now loses 2 to 18.
+- **Added later, small:** the clock is a pause button, and in a pause you can look around and give orders. The game remembers which general you have reached on each map. On a slow device it gives up sharpness and then shadows by itself, and takes them back if that did not help.
 - **Added, small:** contour lines, generals in armchairs, a television crew and one line of news at a time. They change nothing in the match.
 
 Tried and dropped, with the riders: riding round the end of the line along the gullies to come from behind. It took so long that riders who stood still all match did as well. Riders that were heavy instead of fast, too: four of them won against everybody, braced poles included, and the gallop did not matter.
 
-Tried and dropped, before: a squad with one person left ran home and took no orders. Losing became the quickest way to a fresh squad, and the plan's lead over a charge shrank from 26 to 3 to 17 to 11. Also tried and dropped: tired people falling over more easily. It took the value out of planning and did not loosen the crowd. And a pause for breath when both sides of a fight were tired: all the squads came back at the same moment and made a bigger crowd.
+Tried and dropped, before: a squad with one person left ran home and took no orders. Losing became the quickest way to a fresh squad, and the plan's lead over a charge shrank from 26 to 3 to 17 to 11. Also tried and dropped: people getting up sooner the closer the border came to their own kitchen, so that a match stays open for longer. On the mountain it hardly helped, and in the valley it made the first half worth nothing. Also tired people falling over more easily. It took the value out of planning and did not loosen the crowd. And a pause for breath when both sides of a fight were tired: all the squads came back at the same moment and made a bigger crowd.
 
 ### Measured
 
@@ -96,17 +98,17 @@ Meters are the average along the border. Every row is 40 matches, from `npm run 
 
 | Left against right | Ground | Left wins | Right wins | Average gain |
 |---|---|---|---|---|
-| Charge against charge | flat | 21 | 14 | 1.3 m |
-| Charge against charge | hill | 21 | 18 | 0.6 m |
-| Charge uphill against charge downhill | ramp | 0 | 40 | -14.6 m |
-| Plan against charge | flat | 28 | 11 | 3.2 m |
-| Charge against plan | flat | 12 | 27 | -2.5 m |
-| Plan against charge | hill | 39 | 0 | 6.2 m |
-| Charge against plan | hill | 4 | 33 | -5.1 m |
-| Second general against charge | hill | 24 | 14 | 2.9 m |
-| Charge against second general | hill | 14 | 25 | -1.7 m |
-| Plan against second general | hill | 35 | 3 | 6.5 m |
-| Second general against plan | hill | 2 | 37 | -7.6 m |
+| Charge against charge | flat | 18 | 20 | -0.1 m |
+| Charge against charge | hill | 16 | 20 | -0.8 m |
+| Charge uphill against charge downhill | ramp | 0 | 40 | -15.5 m |
+| Plan against charge | flat | 26 | 11 | 3.1 m |
+| Charge against plan | flat | 12 | 26 | -3.5 m |
+| Plan against charge | hill | 34 | 2 | 5.0 m |
+| Charge against plan | hill | 0 | 37 | -5.7 m |
+| Second general against charge | hill | 28 | 11 | 2.4 m |
+| Charge against second general | hill | 6 | 29 | -3.1 m |
+| Plan against second general | hill | 37 | 1 | 7.1 m |
+| Second general against plan | hill | 3 | 37 | -6.6 m |
 | Digging in all match against second general | hill | 0 | 40 | -12.2 m |
 
 - **The generals.** 60 matches each, half from either side: the second beats the first 57 to 2, the third beats the second 40 to 19 and the fourth beats the third 55 to 4. A test checks the order. Charging at everybody beats the first one 34 to 4 in 40, so a beginner has a way in.
@@ -121,6 +123,7 @@ Meters are the average along the border. Every row is 40 matches, from `npm run 
 
 ### Not checked
 
+- **Whether it is over too soon.** Between two equal generals on the mountain, whoever leads at half time wins 9 matches of 10. Faster or slower posts change nothing about it. If it feels decided too early to Santtu, that is the next thing to work on.
 - **A person playing.** The computer was tuned against scripts, so it may be too easy or too hard. The steps between the generals are large for a script. For a person they may be too large or not there at all.
 - **A real phone or tablet.** Fingers and frame rate are only tried on an imitation.
 - **Frame rate on a real graphics card.** The machine that measured has none. Press F in the game to see the real number.

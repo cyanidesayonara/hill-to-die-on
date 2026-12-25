@@ -110,7 +110,9 @@ function tea(s: Squad, supply: Supply): { x: number; z: number; d: number } {
   for (const h of supply.huts) {
     if (h.owner !== s.side || h.tea < 0.5) continue;
     const d = walk(s.mx, s.mz, h.site.x, h.site.z);
-    if (d < best.d) Object.assign(best, { x: h.site.x, z: h.site.z, d });
+    // Of two equally near ones the one closer to home, then the higher.
+    const nearer = d - best.d || (Math.abs(h.site.x - x) - Math.abs(best.x - x)) || best.z - h.site.z;
+    if (nearer < 0) Object.assign(best, { x: h.site.x, z: h.site.z, d });
   }
   return best;
 }
@@ -189,7 +191,11 @@ function assign(m: Match, side: Side, supply: Supply, free: Squad[], foes: Squad
       options.push({ s, site: i, cost });
     }
   });
-  options.sort((a, b) => a.cost - b.cost || SITES[b.site]!.z - SITES[a.site]!.z || b.s.mz - a.s.mz);
+  // Equal ones happen, as the way is counted in squares of the map. Then the
+  // higher, then the one further forward: in the order of the list both
+  // countries took the left one, which is home for one and away for the other.
+  options.sort((a, b) => Math.round((a.cost - b.cost) * 1e6) || SITES[b.site]!.z - SITES[a.site]!.z
+    || (SITES[a.site]!.x - SITES[b.site]!.x) * home || b.s.mz - a.s.mz);
   for (const o of options) {
     if (!left.has(o.s) || (taken.get(o.site) ?? 0) >= need[o.site]!) continue;
     left.delete(o.s);
