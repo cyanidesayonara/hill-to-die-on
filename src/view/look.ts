@@ -28,3 +28,6 @@ const SIGN: Record<Arm, string> = {
 export const sign = (a: Arm): string => `<svg viewBox="0 0 16 16" aria-hidden="true">${SIGN[a]}</svg>`;
 export const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 export const other = (s: Side): Side => (s === 0 ? 1 : 0);
+
+/** Drawing order of ground, rock and huts. What shows through them is next. */
+export const BEHIND = -2;

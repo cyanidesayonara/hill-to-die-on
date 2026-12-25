@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Match } from '../sim/match.ts';
 import { makeRng } from '../sim/rng.ts';
 import { blocked, toRoad } from '../sim/valley.ts';
-import { COAT } from './look.ts';
+import { BEHIND, COAT } from './look.ts';
 
 /** Meters between two posts, and between two corners of the tape. */
 const POST_GAP = 2.8;
@@ -53,7 +53,9 @@ export class Ground {
     this.postCount = Math.round(depth / POST_GAP) + 1;
     this.tapeSteps = Math.round(depth / TAPE_GAP);
     const { postCount: POST_COUNT, tapeSteps: TAPE_STEPS } = this;
-    scene.add(this.makeHill());
+    const hill = this.makeHill();
+    hill.renderOrder = BEHIND;
+    scene.add(hill);
     this.makeEdges(scene);
 
     const pole = new THREE.CylinderGeometry(0.07, 0.07, 1.25, 8).translate(0, 0.62, 0);
@@ -254,6 +256,7 @@ export class Ground {
       m.castShadow = true;
       m.receiveShadow = true;
       m.frustumCulled = false;
+      m.renderOrder = BEHIND;
       scene.add(m);
     };
     add(rocks, 0x918d88, true, 0);

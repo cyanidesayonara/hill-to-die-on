@@ -1,3 +1,4 @@
+import type { InstancedMesh } from 'three';
 import { Match } from './sim/match.ts';
 import { campaign } from './sim/campaign.ts';
 import { generals } from './sim/generals.ts';
@@ -86,6 +87,7 @@ function build(): Game {
     if ('isLight' in o || o === stage.scene.children.find((c) => c.type === 'Object3D')) continue;
     stage.scene.remove(o);
     o.traverse((c) => {
+      if ('isInstancedMesh' in c) (c as InstancedMesh).dispose();
       const m = c as { geometry?: { dispose(): void }; material?: { map?: { dispose(): void } | null; dispose(): void } };
       m.geometry?.dispose();
       m.material?.map?.dispose();
