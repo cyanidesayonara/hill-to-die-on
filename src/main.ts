@@ -4,6 +4,7 @@ import { generals } from './sim/generals.ts';
 import { plan, type Player } from './sim/players.ts';
 import type { TerrainKind } from './sim/terrain.ts';
 import { STEP } from './sim/tuning.ts';
+import { Alarm } from './view/alarm.ts';
 import { Controls } from './view/controls.ts';
 import { Crowd } from './view/crowd.ts';
 import { Extras } from './view/extras.ts';
@@ -39,7 +40,7 @@ let stage: Stage | null = null;
 
 type Phase = 'intro' | 'playing' | 'ended';
 interface Game {
-  match: Match; crowd: Crowd; ground: Ground; extras: Extras; controls: Controls; hud: Hud; news: News;
+  match: Match; crowd: Crowd; ground: Ground; extras: Extras; controls: Controls; hud: Hud; news: News; alarm: Alarm;
   village: Village | null; minimap: Minimap | null;
   left: Player | null; right: Player; phase: Phase; owed: number; endAt: number; stop: AbortController;
 }
@@ -61,8 +62,9 @@ function build(): Game {
     if ('isLight' in o || o === stage.scene.children.find((c) => c.type === 'Object3D')) continue;
     stage.scene.remove(o);
     o.traverse((c) => {
-      const m = c as { geometry?: { dispose(): void }; material?: { dispose(): void } };
+      const m = c as { geometry?: { dispose(): void }; material?: { map?: { dispose(): void } | null; dispose(): void } };
       m.geometry?.dispose();
+      m.material?.map?.dispose();
       m.material?.dispose();
     });
   }
@@ -75,11 +77,17 @@ function build(): Game {
   const { supply } = match;
   const village = supply && new Village(stage.scene, match, supply);
   const minimap = supply && new Minimap(match, supply, stage, controls, mapCanvas, stop.signal);
-  controls.onOrder = () => sound.click();
+  const view = stage;
+  const alarm = new Alarm(match, (x, z) => view.sees(x, z));
+  controls.onOrder = () => {
+    sound.click();
+    if (paused) match.hear();
+  };
   controls.onPause = () => { if (game.phase === 'playing') paused = !paused; };
+  controls.onHelp = () => { if (alarm.last) view.goTo(alarm.last.x, alarm.last.z - 3); };
   controls.onMute = () => sound.mute(!sound.muted);
   return {
-    village, minimap, match, crowd, ground, extras, controls, hud, news: new News(match),
+    village, minimap, match, crowd, ground, extras, controls, hud, alarm, news: new News(match),
     left: watch ? (supply ? campaign() : plan()) : null, right: generals(map)[general]!(),
     phase: 'intro', owed: 0, endAt: 0, stop,
   };
@@ -141,22 +149,24 @@ function step(): void {
   crowd.react();
   extras.react();
   sound.update(match);
+  if (game.alarm.update()) sound.bell();
   const line = game.news.update();
   if (line) game.hud.news(line);
   if (match.over) { game.phase = 'ended'; game.endAt = time + 1.6; game.controls.enabled = false; }
 }
 
-function draw(dt: number): void {
+/** gap: seconds for the player, who can look around in a pause. dt: for all else. */
+function draw(dt: number, gap = dt): void {
   time += dt;
-  game.controls.update(dt);
-  stage!.update(dt);
+  game.controls.update(gap);
+  stage!.update(gap);
   game.crowd.update(dt, time, game.phase === 'playing' ? game.owed / STEP : 1);
   game.ground.update(dt, time);
   game.extras.update(dt, time);
   game.village?.update(dt, time);
   mapCanvas.classList.toggle('on', game.phase === 'playing' && game.minimap !== null);
-  if (game.phase === 'playing') game.minimap?.update(stage!, game.controls.selected);
-  game.hud.update(stage!, game.phase === 'playing', paused);
+  if (game.phase === 'playing') game.minimap?.update(stage!, game.controls.selected, game.alarm.calls);
+  game.hud.update(stage!, game.phase === 'playing', game.alarm.calls, paused);
   if (game.endAt && time > game.endAt) { game.endAt = 0; showEnd(game.match, replaceGeneral(), again, () => { renew(); intro(); }); }
   stage!.renderer.render(stage!.scene, stage!.camera);
 }
@@ -168,6 +178,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey) perf.style.display = perf.style.display === 'block' ? 'none' : 'block';
 });
 
+// Nobody loses a hill because the phone rang.
+document.addEventListener('visibilitychange', () => { if (document.hidden && game.phase === 'playing') paused = true; });
+
 let last = performance.now();
 let manual = false;
 function frame(now: number): void {
@@ -175,13 +188,14 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const gap = (now - last) / 1000;
   last = now;
-  const dt = paused ? 0 : Math.min(LONGEST_FRAME, gap);
+  const real = Math.min(LONGEST_FRAME, gap);
+  const dt = paused ? 0 : real;
   const t0 = performance.now();
   if (game.phase === 'playing') {
     game.owed += dt;
     while (game.owed >= STEP && game.phase === 'playing') { game.owed -= STEP; step(); }
   }
-  draw(dt);
+  draw(dt, real);
   work.push(performance.now() - t0);
   frames.push(gap * 1000);
   if (frames.length > 240) { frames.shift(); work.shift(); }

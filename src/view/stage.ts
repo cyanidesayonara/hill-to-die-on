@@ -121,6 +121,12 @@ export class Stage {
 
   get zoom(): number { return this.now.zoom; }
 
+  /** Is this spot in the window, and not under the squads and orders? */
+  sees(x: number, z: number): boolean {
+    const p = this.screen(x, z, 1);
+    return p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < innerHeight * 0.88;
+  }
+
   /** The corners of the window on the ground, for the small map. */
   corners(): { x: number; z: number }[] {
     return [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) =>

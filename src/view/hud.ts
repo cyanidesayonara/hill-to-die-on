@@ -1,4 +1,5 @@
 import type { Match, Order, Side } from '../sim/match.ts';
+import type { Call } from './alarm.ts';
 import type { Controls, Kind } from './controls.ts';
 import { MATCHUP } from '../sim/players.ts';
 import type { Supply } from '../sim/supply.ts';
@@ -96,6 +97,8 @@ export class Hud {
       $('orders').append(el);
       this.buttons.push({ kind: o.kind, el });
     }
+    // Fingers have no P, and a mouse may as well use it.
+    $('clock').onclick = () => { $('clock').blur(); controls.onPause(); };
     this.news(null);
   }
 
@@ -106,7 +109,7 @@ export class Hud {
     this.newsUntil = this.match.time + 6;
   }
 
-  update(stage: Stage, playing: boolean, paused = false): void {
+  update(stage: Stage, playing: boolean, calls: readonly Call[], paused = false): void {
     const { match, controls } = this;
     const g = match.gained;
     $('fill').style.width = `${50 + Math.max(-48, Math.min(48, (g / (match.supply ? VALLEY_RANGE : METER_RANGE)) * 50))}%`;
@@ -146,6 +149,7 @@ export class Hud {
     this.cards.forEach((c, i) => {
       const s = match.squads[0][i]!;
       c.el.classList.toggle('on', controls.selected.has(i));
+      c.el.classList.toggle('call', calls.some((q) => q.squad === i));
       setText(c.count, String(s.up));
       const tea = s.order === 'hold' && !s.contact && match.supply?.table(s) ? 'Drinking tea' : DOING[s.order];
       setText(c.doing, s.up === 0 ? 'Sulking' : tea);
@@ -183,13 +187,15 @@ const HOW = {
     ['Right click', 'Walk there. On opponents: go and get them.'],
     ['Right drag', 'Draw the line they stand on. Short is deep, long is thin.'],
     ['Q W E R', 'Push, hold, brace, fall back.'],
-    ['Wheel and arrows', 'Look closer and around. P pauses, M is silence.'],
+    ['Wheel and arrows', 'Look closer and around. M is silence.'],
+    ['P or the clock', 'Pause. You can look around and give orders meanwhile.'],
   ],
   touch: [
     ['Tap a squad', 'Choose it. Tap its card twice to find it.'],
     ['Drag from a squad', 'Send it there. Onto opponents: go and get them.'],
     ['Drag on the ground', 'Draw the line they stand on.'],
     ['Two fingers', 'Look closer and around.'],
+    ['Tap the clock', 'Pause. You can look around and give orders meanwhile.'],
   ],
 } as const;
 
@@ -203,8 +209,8 @@ const STORY = {
   valley: 'Stand between the stakes to put up a hut, and the border goes round it. Porters carry tea to it. Without tea nobody rests properly, so mind your road and visit theirs.',
 };
 const FAR = {
-  mouse: ['Small map', 'Click to look there. Right click sends the chosen squads.'],
-  touch: ['Small map', 'Touch it to look there.'],
+  mouse: ['Small map', 'Click to look there. Right click sends the chosen squads. A bell and a red ring: trouble. Space goes there.'],
+  touch: ['Small map', 'Touch it to look there. A bell and a red ring: trouble.'],
 } as const;
 
 export function showIntro(touch: boolean, map: TerrainKind, choose: (map: TerrainKind) => void, go: () => void): void {

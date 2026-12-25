@@ -1,6 +1,7 @@
 import type { Match } from '../sim/match.ts';
 import type { Supply } from '../sim/supply.ts';
 import { blocked, ROADS } from '../sim/valley.ts';
+import type { Call } from './alarm.ts';
 import type { Controls } from './controls.ts';
 import { COAT, COAT_LIGHT, css } from './look.ts';
 import type { Stage } from './stage.ts';
@@ -68,7 +69,7 @@ export class Minimap {
     }
   }
 
-  update(stage: Stage, selected: ReadonlySet<number>): void {
+  update(stage: Stage, selected: ReadonlySet<number>, calls: readonly Call[]): void {
     const now = performance.now();
     if (now < this.next) return;
     this.next = now + EVERY;
@@ -125,6 +126,15 @@ export class Minimap {
         g.stroke();
         if (side === 0) { g.fillStyle = on ? '#26231f' : '#fff'; g.fillText(String(s.id + 1), x, y + 1); }
       }
+    }
+    for (const c of calls) {
+      // Rings that close in on the place.
+      const left = (c.until - match.time) % 1;
+      g.strokeStyle = '#b8341b';
+      g.lineWidth = 7;
+      g.beginPath();
+      g.arc(...this.at(c.x, c.z), 16 + 34 * left, 0, Math.PI * 2);
+      g.stroke();
     }
     g.strokeStyle = '#fff';
     g.lineWidth = 4;

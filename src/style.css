@@ -42,7 +42,7 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
 #zero { position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px dashed rgb(38 35 31 / 0.6); }
 #gain { position: absolute; inset: 0; display: grid; place-items: center; font-size: 17px; }
 #gain span { background: var(--paper); padding: 2px 8px; font-variant-numeric: tabular-nums; }
-#clock { position: absolute; top: -1px; bottom: -1px; left: calc(100% + 8px); display: grid; place-items: center; background: var(--ink); color: var(--paper); padding: 4px 12px; font-size: 19px; font-variant-numeric: tabular-nums; }
+#clock { border: 0; pointer-events: auto; touch-action: manipulation; position: absolute; top: -1px; bottom: -1px; left: calc(100% + 8px); display: grid; place-items: center; background: var(--ink); color: var(--paper); padding: 4px 12px; font-size: 19px; font-variant-numeric: tabular-nums; }
 
 #news { position: fixed; left: 16px; bottom: 116px; max-width: min(760px, 70vw); display: flex; background: var(--paper); border: 1px solid var(--ink); font-size: 17px; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
 #news.on { opacity: 1; }
@@ -58,6 +58,8 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
 #squads button:last-child, #orders button:last-child { border-right: 0; }
 #squads button:hover, #orders button:hover { background: #e9e1cc; }
 #squads button.on { background: var(--ink); color: var(--paper); }
+#squads button.call { animation: call 0.6s steps(2, jump-none) infinite alternate; }
+@keyframes call { to { background: var(--stamp); color: #fff; } }
 #squads strong { font-size: 21px; font-weight: normal; }
 #squads svg { width: 15px; height: 15px; margin: 0 6px; }
 #squads strong span { font-size: 17px; }

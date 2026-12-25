@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Match } from '../src/sim/match.ts';
 import { COUNTRY } from '../src/view/look.ts';
+import { Alarm } from '../src/view/alarm.ts';
 import { fill, LINES, statement } from '../src/view/news.ts';
 
 describe('the news', () => {
@@ -25,4 +26,23 @@ describe('the news', () => {
       expect(statement(flipped, 1)).toBe(statement(m, 0));
     }
   });
+});
+
+describe('the alarm', () => {
+  // Two squads walk into each other and stay there.
+  const calls = (seen: boolean) => {
+    const m = new Match({ seed: 2, terrain: 'flat', squads: 1 });
+    const alarm = new Alarm(m, () => seen);
+    let n = 0;
+    for (const side of [0, 1] as const) m.command(side, { squads: [0], kind: 'push' });
+    for (let i = 0; i < 60 * 11; i++) { m.step(); if (alarm.update()) n++; }
+    return { n, last: alarm.last };
+  };
+  it('calls once for a fight nobody watches, with the squad and the place', () => {
+    const { n, last } = calls(false);
+    expect(n).toBe(1);
+    expect(last!.squad).toBe(0);
+    expect(Math.abs(last!.x)).toBeLessThan(4);
+  });
+  it('keeps quiet about what the player can see', () => expect(calls(true).n).toBe(0));
 });

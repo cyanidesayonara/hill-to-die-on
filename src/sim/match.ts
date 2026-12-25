@@ -426,14 +426,20 @@ export class Match {
     }
   }
 
+  /** Takes in the orders given so far. The next step would do it anyway, but
+   *  whoever gives orders while the clock stands wants to see them. */
+  hear(): void {
+    for (const [side, c] of this.orders) this.obey(side, c);
+    this.orders.length = 0;
+  }
+
   step(): void {
     this.events = [];
     if (this.over) return;
     const dt = T.STEP;
     this.steps++;
     this.time += dt;
-    for (const [side, c] of this.orders) this.obey(side, c);
-    this.orders.length = 0;
+    this.hear();
     this.updateSquads();
     this.updateForces(dt);
     this.updateArms(dt);
