@@ -14,6 +14,8 @@ const CLICK_PIXELS = 6;
 const LINE_METERS = 1.5;
 /** Meters from the middle that squads sent somewhere together end up. */
 const TOGETHER = 9;
+/** Seconds between two orders to a squad that is after somebody. */
+const CHASE_EVERY = 0.5;
 /** Stands in for a mouse button while a finger drags a squad. */
 const CARRY = 9;
 
@@ -324,13 +326,15 @@ export class Controls {
       (Number(this.held.has('ArrowUp')) - Number(this.held.has('ArrowDown'))) * speed);
 
     if (match.time >= this.nextChase) {
-      this.nextChase = match.time + 0.5;
+      this.nextChase = match.time + CHASE_EVERY;
       for (const [id, foe] of this.chase) {
         const s = match.squads[this.side][id]!;
         const o = match.squads[this.side === 0 ? 1 : 0][foe]!;
         // Any other order from the player has already ended the chase.
-        if (o.up === 0) { this.chase.delete(id); continue; }
-        if (s.up > 0) shoveAt(match, s, o);
+        // A squad that was shoved over to the last one gathers first, or they
+        // would run back into it one by one.
+        if (o.up === 0 || s.up === 0) { this.chase.delete(id); continue; }
+        shoveAt(match, s, o);
       }
     }
 

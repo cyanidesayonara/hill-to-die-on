@@ -14,7 +14,7 @@ Needs Node 22.18 or newer.
 npm install
 npm run dev       play it while working on it
 npm run build     one file, dist/index.html, that opens without a server
-npm test          whole matches played by scripts, a bit over a minute
+npm test          whole matches played by scripts, about a minute and a half
 npm run balance   who beats whom over many matches, or `npm run balance 40 valley`
 ```
 

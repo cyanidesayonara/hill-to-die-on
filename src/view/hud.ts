@@ -183,7 +183,7 @@ function setText(el: HTMLElement, text: string, span = false): void {
 /** Fingers and mice give the same orders in different ways. */
 const HOW = {
   mouse: [
-    ['Left click or drag', 'Choose squads. Keys 1 to 6, or 7 for all.'],
+    ['Click or drag', 'Choose squads. Keys 1 to 6, or 7 for all.'],
     ['Right click', 'Walk there. On opponents: go and get them.'],
     ['Right drag', 'Draw the line they stand on. Short is deep, long is thin.'],
     ['Q W E R', 'Push, hold, brace, fall back.'],
@@ -209,28 +209,30 @@ const STORY = {
   valley: 'Stand between the stakes to put up a hut, and the border goes round it. Porters carry tea to it. Without tea nobody rests properly, so mind your road and visit theirs.',
 };
 const FAR = {
-  mouse: ['Small map', 'Click to look there. Right click sends the chosen squads. A bell and a red ring: trouble. Space goes there.'],
+  mouse: ['Small map', 'Click to look, right click to send. A bell and a red ring: trouble. Space goes there.'],
   touch: ['Small map', 'Touch it to look there. A bell and a red ring: trouble.'],
 } as const;
 
-export function showIntro(touch: boolean, map: TerrainKind, choose: (map: TerrainKind) => void, go: () => void): void {
+export function showIntro(touch: boolean, map: TerrainKind, choose: (map: TerrainKind) => void, go: () => void, met: { line: string; reset: () => void } | null = null): void {
   const valley = map === 'valley';
   const how = [...HOW[touch ? 'touch' : 'mouse'], ...(valley ? [FAR[touch ? 'touch' : 'mouse']] : [])];
   card(`<h1>Hill to Die On</h1>
     <h2>${SUBTITLE}</h2>
     <p>You command ${COUNTRY[0]}. The other half of this ${valley ? 'valley' : 'hill'} belongs to ${COUNTRY[1]}, which is an outrage. ${STORY[valley ? 'valley' : 'hill']}</p>
     <div class="maps">${MAPS.map((m) => `<button data-map="${m.kind}" class="${m.kind === map ? 'on' : ''}">${m.name}<small>${m.about}</small></button>`).join('')}</div>
+    ${met ? `<p class="met">${met.line} <button class="back">Ask for the first one</button></p>` : ''}
     <ul class="rack">
       <li>${sign('shield')}<b>Shields</b> beat poles and stones</li>
       <li>${sign('pole')}<b>Poles</b> beat mallets</li>
       <li>${sign('mallet')}<b>Mallets</b> beat shields</li>
       <li>${sign('sling')}<b>Slings</b> throw from afar, and fear company</li>
       <li>${sign('pony')}<b>Riders</b> bowl people over, but not poles</li>
-      <li>${sign('thrower')}<b>The thrower</b> drops sacks on whoever stands still</li>
+      <li>${sign('thrower')}<b>The thrower</b> drops sacks where people stand</li>
     </ul>
     <table>${how.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
     <p class="note">Red faces are tired. Gray rock is too steep${valley ? '' : ' to push up, and ponies will not try'}. A red ring on the ground is a sack on its way${valley ? '' : ': step out of it'}.</p>
     <button class="go">Start the incident</button>`, go);
+  if (met) $('paper').querySelector('.back')!.addEventListener('click', met.reset, { once: true });
   for (const b of $('paper').querySelectorAll<HTMLButtonElement>('.maps button')) {
     b.addEventListener('click', () => choose(b.dataset.map as TerrainKind));
   }
@@ -275,5 +277,7 @@ function card(html: string, go: () => void): void {
   $('card').classList.add('on');
   const b = $('paper').querySelector<HTMLButtonElement>('.go')!;
   b.addEventListener('click', go, { once: true });
-  b.focus();
+  // The page starts at its title, and the button is in sight anyway.
+  b.focus({ preventScroll: true });
+  $('card').scrollTop = 0;
 }

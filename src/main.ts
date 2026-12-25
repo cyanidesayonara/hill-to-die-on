@@ -2,7 +2,6 @@ import { Match } from './sim/match.ts';
 import { campaign } from './sim/campaign.ts';
 import { generals } from './sim/generals.ts';
 import { plan, type Player } from './sim/players.ts';
-import type { TerrainKind } from './sim/terrain.ts';
 import { STEP } from './sim/tuning.ts';
 import { Alarm } from './view/alarm.ts';
 import { Controls } from './view/controls.ts';
@@ -39,6 +38,8 @@ const mapCanvas = document.getElementById('map') as HTMLCanvasElement;
 const sound = new Sound();
 let stage: Stage | null = null;
 
+const MEMORY = 'hill-to-die-on';
+
 type Phase = 'intro' | 'playing' | 'ended';
 interface Game {
   match: Match; crowd: Crowd; ground: Ground; extras: Extras; controls: Controls; hud: Hud; news: News; alarm: Alarm;
@@ -49,10 +50,32 @@ let game: Game;
 let paused = false;
 /** Which general the other side has sent. Beat him and the next one comes,
  *  lose to him twice and the one before is back. */
-let map: TerrainKind = ask.get('map') === 'valley' ? 'valley' : 'hill';
-let general = Math.min(generals(map).length, Math.max(1, Math.round(Number(ask.get('general')) || 1))) - 1;
+let map: 'hill' | 'valley' = ask.get('map') === 'valley' ? 'valley' : 'hill';
+const reached = remembered();
+if (ask.has('general')) reached[map] = Number(ask.get('general')) - 1;
+let general = known(map);
 let losses = 0;
 let time = 0;
+
+/** How far the player got on each map, from an earlier visit. */
+function remembered(): { hill: number; valley: number } {
+  try {
+    const { hill, valley } = JSON.parse(localStorage.getItem(MEMORY) ?? '{}');
+    return { hill: Number(hill) || 0, valley: Number(valley) || 0 };
+  } catch { return { hill: 0, valley: 0 }; }
+}
+
+/** The general who is waiting there. Whatever was stored, he exists. */
+function known(on: 'hill' | 'valley'): number {
+  return Math.min(generals(on).length - 1, Math.max(0, Math.round(reached[on]) || 0));
+}
+
+function send(n: number): void {
+  general = n;
+  reached[map] = n;
+  // A private window may refuse. Then it is forgotten, as before.
+  try { localStorage.setItem(MEMORY, JSON.stringify(reached)); } catch { /* no memory */ }
+}
 
 function build(): Game {
   const match = new Match({ seed, squadSize: size, terrain: map });
@@ -104,10 +127,10 @@ function begin(): void {
   game.controls.select(game.match.squads[0].map((s) => s.id));
 }
 
-/** What the next general is known for. The first one is only seen again. */
+/** What each general is known for. */
 const KNOWN_FOR = {
-  hill: ['', 'who has read half the manual', 'who has read the whole manual and never looks up from it', 'who wrote the manual'],
-  valley: ['', 'who owns a hammer', 'who takes milk in his tea and will not go without it'],
+  hill: ['who knows one order', 'who has read half the manual', 'who has read the whole manual and never looks up from it', 'who wrote the manual'],
+  valley: ['who knows one order', 'who owns a hammer', 'who takes milk in his tea and will not go without it'],
 };
 
 function replaceGeneral(): string {
@@ -116,12 +139,12 @@ function replaceGeneral(): string {
   losses = won ? 0 : losses + 1;
   const count = generals(map).length;
   if (won && general < count - 1) {
-    general++;
-    return `${them} has replaced its general with one ${KNOWN_FOR[map === 'valley' ? 'valley' : 'hill'][general]}. General ${general + 1} of ${count}.`;
+    send(general + 1);
+    return `${them} has replaced its general with one ${KNOWN_FOR[map][general]}. General ${general + 1} of ${count}.`;
   }
   if (won) return `${them} has no better general. This one has asked for a bigger chair.`;
   if (losses >= 2 && general > 0) {
-    general--;
+    send(general - 1);
     losses = 0;
     return `The ${them} general has been promoted to a desk. The one before him is back.`;
   }
@@ -209,17 +232,26 @@ function frame(now: number): void {
   }
 }
 
-/** The first page. Another map on it starts the generals over. */
+/** The first page. */
 function intro(): void {
   showIntro(TOUCH, map, (to) => {
     if (to === map) return;
-    map = to;
-    general = 0;
+    map = to as 'hill' | 'valley';
+    general = known(map);
     losses = 0;
     game.stop.abort();
     game = build();
     intro();
-  }, begin);
+  }, begin, general === 0 ? null : {
+    line: `${COUNTRY[1]} has sent general ${general + 1} of ${generals(map).length}, ${KNOWN_FOR[map][general]}.`,
+    reset: () => {
+      send(0);
+      losses = 0;
+      game.stop.abort();
+      game = build();
+      intro();
+    },
+  });
 }
 
 game = build();

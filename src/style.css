@@ -81,15 +81,16 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
 
 #card { position: fixed; inset: 0; display: none; place-items: center; background: rgb(38 35 31 / 0.35); padding: 20px; overflow: auto; }
 #card.on { display: grid; }
-#paper { background: var(--paper); border: 1px solid var(--ink); padding: 24px 34px; width: min(740px, 100%); box-shadow: 6px 6px 0 rgb(38 35 31 / 0.35); }
+#paper { background: var(--paper); border: 1px solid var(--ink); padding: 20px 34px; width: min(860px, 100%); box-shadow: 6px 6px 0 rgb(38 35 31 / 0.35); }
 #paper h1 { font-weight: normal; font-size: 38px; line-height: 1.05; margin: 0 0 6px; }
 #paper h2 { font-weight: normal; font-size: 21px; margin: 0 0 14px; }
-.rack { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; font-size: 16px; }
+#paper td:first-child { white-space: nowrap; padding-right: 22px; }
+.rack { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; font-size: 16px; }
 .rack svg { width: 18px; height: 18px; margin-right: 8px; vertical-align: -3px; }
 .rack b { font-weight: normal; border-bottom: 1px solid var(--ink); }
 #paper p { font-size: 17px; line-height: 1.35; margin: 0 0 12px; }
-#paper table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 16px; }
-#paper th, #paper td { text-align: left; font-weight: normal; padding: 5px 8px 5px 0; border-top: 1px solid var(--rule); vertical-align: top; }
+#paper table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 16px; }
+#paper th, #paper td { text-align: left; font-weight: normal; padding: 4px 8px 4px 0; border-top: 1px solid var(--rule); vertical-align: top; }
 #paper thead th { border-top: 0; font-size: 14px; }
 #paper td.n, #paper th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .maps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 14px; }
@@ -97,10 +98,11 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
 .maps button small { display: block; font-size: 14px; opacity: 0.8; margin-top: 2px; }
 .maps button:hover { background: #e9e1cc; }
 .maps button.on { background: var(--ink); color: var(--paper); }
-#paper .go { background: var(--ink); color: var(--paper); border: 0; font-size: 20px; padding: 13px 26px; }
+#paper .go { background: var(--ink); color: var(--paper); border: 0; font-size: 20px; padding: 13px 26px; position: sticky; bottom: 0; }
 #paper .back { background: none; border: 0; border-bottom: 1px solid var(--ink); font-size: 17px; padding: 4px 0; margin-left: 22px; }
+#paper .met .back { font-size: inherit; padding: 0; margin-left: 6px; }
 #paper .go:hover { background: #47413a; }
-#paper .note { font-size: 15px; opacity: 0.8; margin: 0 0 16px; }
+#paper .note { font-size: 15px; opacity: 0.8; margin: 0 0 12px; }
 #paper blockquote { margin: 0 0 10px; font-size: 17px; line-height: 1.35; padding: 0; }
 #paper blockquote b { font-weight: normal; border-bottom: 1px solid var(--ink); }
 

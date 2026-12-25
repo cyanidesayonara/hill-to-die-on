@@ -112,6 +112,13 @@ async function orders(): Promise<void> {
   await page.keyboard.press('w');
   await pass(0.1);
   check('until told to stop', (await look()).chase === 1 && (await look()).orders[2] === 'hold');
+  await page.evaluate(() => {
+    const { match } = (window as any).hill.game;
+    for (const f of match.fighters) if (f.side === 0 && f.squad === 3) Object.assign(f, { state: 'sulk', since: 0, until: 5 });
+  });
+  await pass(1);
+  await page.evaluate('hill.draw(0.1)');
+  check('and a squad that is down forgets whom it was after', (await look()).chase === 0);
 
   await page.keyboard.press('6');
   p = await spot(1, 0);
@@ -233,6 +240,28 @@ async function goAgain(): Promise<void> {
     later.things === first.things && later.geometries <= first.geometries + 1 && later.textures <= first.textures);
 }
 
+/** A general who was beaten stays beaten, also after the page is closed. */
+async function remember(): Promise<void> {
+  const page = await open();
+  const win = async () => page.evaluate(() => {
+    const h = (window as any).hill;
+    h.game.match.time = 179;
+    h.game.match.border.fill(9);
+    h.run(2);
+    for (let i = 0; i < 20; i++) h.draw(0.1);
+  });
+  await page.click('.go');
+  await win();
+  await page.reload();
+  check('the next general is still there after a visit', (await page.textContent('#paper')).includes('general 2 of 4'));
+  await page.click('.maps button[data-map=valley]');
+  check('and the other map has its own', !(await page.textContent('#paper')).includes('has sent general'));
+  await page.click('.maps button[data-map=hill]');
+  await page.click('.met .back');
+  await page.reload();
+  check('and the first one comes back when asked', !(await page.textContent('#paper')).includes('has sent general'));
+}
+
 /** The second map: chosen on the first page, and most of it out of sight. */
 async function valley(touch: boolean): Promise<void> {
   const page = await open(touch ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : undefined);
@@ -296,7 +325,7 @@ async function valley(touch: boolean): Promise<void> {
   check(`${name}: and is one press away`, Math.abs(now.look.x - (touch ? now.x[1] : call.x)) < 12);
 }
 
-await Promise.all([orders(), goAgain(), fingers(), valley(false), valley(true)]);
+await Promise.all([orders(), goAgain(), remember(), fingers(), valley(false), valley(true)]);
 await browser.close();
 if (problems.length) { console.log(`\n${problems.length} problems:\n${problems.join('\n')}`); process.exit(1); }
 console.log('\nEverything arrives, and the page never touches the network.');
