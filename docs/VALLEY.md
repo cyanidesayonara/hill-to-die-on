@@ -46,16 +46,17 @@ Meters are the average along the border. Every row is 40 matches, from `npm run 
 
 | Left against right | Left wins | Right wins | Average gain |
 |---|---|---|---|
-| Third general against himself | 23 | 15 | 1.5 m |
+| Third general against himself | 23 | 15 | 1.3 m |
 | First general against himself | 22 | 18 | 0.7 m |
-| Second against first | 27 | 13 | 6.7 m |
-| Third against second | 34 | 6 | 5.9 m |
-| Third against first | 32 | 8 | 8.0 m |
-| Third against the same one who never stops for tea | 28 | 10 | 5.6 m |
-| Third against the same one who never raids the road | 22 | 15 | 3.2 m |
+| Second against first | 27 | 13 | 6.6 m |
+| Third against second | 36 | 4 | 6.2 m |
+| Third against first | 31 | 9 | 7.2 m |
+| Third against the same one who never stops for tea | 29 | 11 | 5.1 m |
+| Third against the same one who never raids the road | 22 | 15 | 2.7 m |
 
+- **Neither country is favored.** The first general against himself: 320 to 320 in 640 fresh matches. The third against himself: 296 to 319.
 - Tests watch every fighter on every step of a whole match: nobody leaves the field, stands in the rock or gets stuck on the way.
-- The rules, both generals included, take 0.08 ms a step and 1 ms at worst. Poses and page take 0.22 ms a frame. That is with 80 fighters on a 4-core server. A view of the whole valley is 190 draw calls and 635,000 triangles, against 78 and 480,000 on the mountain.
+- The rules, both generals included, take 0.08 ms a step and 1 ms at worst. Poses and page take 0.22 ms a frame. That is with 80 fighters on a 4-core server. A view of the whole valley is 112 draw calls and 710,000 triangles, against 78 and 510,000 on the mountain.
 - A script played the built page with a mouse and with touch at 844 x 390, in Chromium: changing the map, looking and sending through the small map, finding a squad and starting over.
 
 ## Asked of Santtu
