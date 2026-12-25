@@ -13,6 +13,7 @@ import { hideCard, Hud, showEnd, showIntro } from './view/hud.ts';
 import { COUNTRY } from './view/look.ts';
 import { Minimap } from './view/minimap.ts';
 import { News } from './view/news.ts';
+import { Quality } from './view/quality.ts';
 import { Sound } from './view/sound.ts';
 import { Stage, TOUCH } from './view/stage.ts';
 import { Village } from './view/village.ts';
@@ -171,6 +172,7 @@ function draw(dt: number, gap = dt): void {
   stage!.renderer.render(stage!.scene, stage!.camera);
 }
 
+const quality = new Quality();
 const frames: number[] = [];
 const work: number[] = [];
 const perf = document.getElementById('perf')!;
@@ -198,11 +200,12 @@ function frame(now: number): void {
   draw(dt, real);
   work.push(performance.now() - t0);
   frames.push(gap * 1000);
+  if (game.phase === 'playing' && quality.frame(gap * 1000)) stage!.spare(quality.level);
   if (frames.length > 240) { frames.shift(); work.shift(); }
   if (perf.style.display === 'block' && Math.floor(now / 500) !== Math.floor((now - gap * 1000) / 500)) {
     const f = [...frames].sort((a, b) => a - b);
     const mean = f.reduce((a, b) => a + b, 0) / f.length;
-    perf.textContent = `${(1000 / mean).toFixed(0)} frames a second\nslowest 5%: ${f[Math.floor(f.length * 0.95)]!.toFixed(1)} ms\nour work: ${(work.reduce((a, b) => a + b, 0) / work.length).toFixed(1)} ms\nseed ${seed}`;
+    perf.textContent = `${(1000 / mean).toFixed(0)} frames a second\nslowest 5%: ${f[Math.floor(f.length * 0.95)]!.toFixed(1)} ms\nour work: ${(work.reduce((a, b) => a + b, 0) / work.length).toFixed(1)} ms\npicture level ${quality.level}\nseed ${seed}`;
   }
 }
 

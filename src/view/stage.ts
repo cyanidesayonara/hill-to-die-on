@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Terrain } from '../sim/terrain.ts';
 import { FIELD_X } from '../sim/tuning.ts';
 import { CAMP } from '../sim/valley.ts';
+import { LEVELS } from './quality.ts';
 
 /** What the camera looks at. Below the middle of the field, because the orders
  *  cover the bottom of the window. */
@@ -52,6 +53,13 @@ export class Stage {
     this.scene.add(sun, sun.target);
     this.show(terrain);
     addEventListener('resize', () => this.resize());
+  }
+
+  /** Gives up sharpness and shadows for speed. */
+  spare(level: number): void {
+    const { sharp, shadows } = LEVELS[level]!;
+    this.renderer.setPixelRatio(Math.min(TOUCH ? 1.5 : 2, window.devicePixelRatio) * sharp);
+    this.sun.castShadow = shadows;
   }
 
   private get big(): boolean { return this.terrain.half > FIELD_X; }
