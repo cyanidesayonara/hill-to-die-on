@@ -159,3 +159,25 @@ describe('the thrower', () => {
     expect(lobs).toBe(0);
   });
 });
+
+it('walking past people hardly moves the border, pushing them does', () => {
+  const gain = (order: 'go' | 'push') => {
+    let sum = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const m = new Match({ seed, terrain: 'flat', squads: 1, seconds: 45 });
+      const them = m.squads[1][0]!;
+      m.command(1, { squads: [0], kind: 'hold' });
+      while (!m.over) {
+        if (Math.round(m.time * 60) % 60 === 0) {
+          m.command(0, order === 'go' ? { squads: [0], kind: 'go', x: them.mx + 3, z: them.mz } : { squads: [0], kind: 'push' });
+        }
+        m.step();
+      }
+      sum += m.gained;
+    }
+    return sum / 8;
+  };
+  // Half of it, before the posts knew the difference.
+  expect(gain('push')).toBeGreaterThan(3);
+  expect(gain('go')).toBeLessThan(gain('push') / 3);
+});

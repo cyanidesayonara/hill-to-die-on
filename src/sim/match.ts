@@ -84,6 +84,8 @@ export interface Squad {
   march: boolean;
   /** Nobody from the other side is anywhere near. */
   quiet: boolean;
+  /** Meters to the nearest opposing squad, looked up a few times a second. */
+  apart: number;
 }
 
 export type Command =
@@ -208,7 +210,7 @@ export class Match {
         const squad: Squad = {
           side, id: q, arm, order: 'hold', x, z, fx: -home, fz: 0,
           files: Math.max(1, Math.ceil(size / 2)), target: null,
-          up: size, mx: x, mz: z, stamina: 1, contact: false, aim: null, march: false, quiet: true,
+          up: size, mx: x, mz: z, stamina: 1, contact: false, aim: null, march: false, quiet: true, apart: Infinity,
           // Not loaded yet, and neither side always throws first.
           machine: arm === 'thrower' ? { x, z, load: this.rng() * T.SACK_EVERY * 0.5 } : null,
         };
@@ -487,7 +489,9 @@ export class Match {
         if (s.up === 0) continue;
         if (this.steps % T.LOOK_EVERY === 1) {
           const near = T.QUIET + (s.quiet ? 0 : T.MARCH_SURE);
-          s.quiet = this.squads[side === 0 ? 1 : 0].every((o) => o.up === 0 || len(o.mx - s.mx, o.mz - s.mz) > near);
+          s.apart = Infinity;
+          for (const o of this.squads[side === 0 ? 1 : 0]) if (o.up > 0) s.apart = Math.min(s.apart, len(o.mx - s.mx, o.mz - s.mz));
+          s.quiet = s.apart > near;
         }
         if (this.supply) this.lookAhead(this.supply, s);
       }
@@ -1223,6 +1227,8 @@ export class Match {
     old.set(b);
     for (const f of this.fighters) {
       if (f.state !== 'up') continue;
+      const s = this.squads[f.side][f.squad]!;
+      if (s.order === 'go' && s.apart < T.PASSING_BY) continue;
       const dir = f.side === 0 ? 1 : -1;
       const from = Math.max(0, Math.ceil(f.z - reach));
       const to = Math.min(b.length - 1, Math.floor(f.z + reach));

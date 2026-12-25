@@ -339,6 +339,11 @@ export const FALLBACK_METERS = 6;
 /** Speed of a post with one unopposed fighter on it. */
 export const POST_RATE = 0.35;
 export const POST_MAX_SPEED = 0.8;
+/** Meters to an opposing squad within which whoever walks past moves no posts.
+ *  They have to push, or stand there. Without this, walking into people and
+ *  never pushing beat the best general 19 to 12: enough of them slipped
+ *  through and took the border along. */
+export const PASSING_BY = 5;
 /** How far along the line one fighter reaches. */
 export const POST_REACH = 1.3;
 /** The tape between the posts pulls stragglers along. */
