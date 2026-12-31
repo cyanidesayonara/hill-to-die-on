@@ -12,6 +12,14 @@ const MIDDLE = 10.5;
 const SHADOW_STEP = 4;
 const SUN = new THREE.Vector3(-30, 30, 10);
 
+/** The hour and the weather. */
+export type Light = 'day' | 'dusk' | 'cold';
+const LIGHT: Record<Light, { sun: number; strong: number; above: number; sky: number }> = {
+  day: { sun: 0xfff1d8, strong: 2.8, above: 0xeaf4ff, sky: 0xcfe0ea },
+  dusk: { sun: 0xffd3a6, strong: 2.8, above: 0xe6e0f2, sky: 0xf0d0ba },
+  cold: { sun: 0xf3f7ff, strong: 2.5, above: 0xe2efff, sky: 0xbfd3e2 },
+};
+
 /** A device whose main pointer is a finger. */
 export const TOUCH = matchMedia('(pointer: coarse)').matches;
 
@@ -22,6 +30,7 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   terrain: Terrain;
   private readonly sun = new THREE.DirectionalLight(0xfff1d8, 2.8);
+  private readonly sky = new THREE.HemisphereLight(0xeaf4ff, 0x8a7c66, 1.35);
   private readonly fog = new THREE.Fog(0xcfe0ea, 90, 190);
   /** 1 shows the whole mountain. The valley can be seen from further away. */
   private most = 1;
@@ -41,7 +50,7 @@ export class Stage {
     this.scene.background = new THREE.Color(0xcfe0ea);
     this.scene.fog = this.fog;
 
-    this.scene.add(new THREE.HemisphereLight(0xeaf4ff, 0x8a7c66, 1.35));
+    this.scene.add(this.sky);
     const { sun } = this;
     sun.castShadow = true;
     // Phones draw everything on a small, hot chip.
@@ -65,8 +74,15 @@ export class Stage {
   private get big(): boolean { return this.terrain.half > FIELD_X; }
 
   /** Looks at another map, from where the left side starts. */
-  show(terrain: Terrain): void {
+  show(terrain: Terrain, light: Light = 'day'): void {
     this.terrain = terrain;
+    const l = LIGHT[light];
+    this.sun.color.set(l.sun);
+    this.sun.intensity = l.strong;
+    this.sky.color.set(l.above);
+    this.fog.color.set(l.sky);
+    (this.scene.background as THREE.Color).set(l.sky);
+    document.body.style.background = `#${this.fog.color.getHexString()}`;
     this.resize();
     if (this.big) this.look(-CAMP.x + 14, CAMP.z - 4, 1);
     else this.look(0, MIDDLE, 1);

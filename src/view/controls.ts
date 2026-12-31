@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FAVORS, type Favor } from '../sim/show.ts';
 import type { Command, Match, Side, Squad } from '../sim/match.ts';
 import { shoveAt } from '../sim/players.ts';
 import { BUILD } from '../sim/tuning.ts';
@@ -23,7 +24,7 @@ const CARRY = 9;
 export class Controls {
   readonly selected = new Set<number>();
   /** Squads told to go for a squad keep after it until told otherwise. */
-  private readonly chase = new Map<number, number>();
+  readonly chase = new Map<number, number>();
   private readonly match: Match;
   private readonly stage: Stage;
   private readonly crowd: Crowd;
@@ -43,6 +44,8 @@ export class Controls {
   private nextChase = 0;
   enabled = false;
   onOrder: () => void = () => {};
+  /** A S D: ring the ministry. */
+  onFavor: (favor: Favor) => void = () => {};
   onPause: () => void = () => {};
   onMute: () => void = () => {};
   /** The space bar: look where somebody last called for help. */
@@ -118,6 +121,8 @@ export class Controls {
       if (n < all.length) this.select([n], e.shiftKey);
       else if (n === all.length) this.select(all);
     }
+    const favor = ['KeyA', 'KeyS', 'KeyD'].indexOf(e.code);
+    if (favor >= 0) this.onFavor(FAVORS[favor]!);
     const kind = KEYS[e.code];
     if (kind) this.order(kind);
     if (e.code === 'Escape') this.cancel();

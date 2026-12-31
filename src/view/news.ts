@@ -55,6 +55,18 @@ export const LINES = {
     '{us} general learns that there is no tea. An emergency session begins.',
     '{us} ministry of tea describes the tea on the road as forward deployed.',
   ],
+  tea: [
+    '{us} ministry flies in tea. The biscuits are under review.',
+    '{us} minister has seen the pictures and sends tea and his regards.',
+  ],
+  band: [
+    'A {us} marching band is on its way. It only knows one tune.',
+    '{us} ministry sends a band. Sulking is suspended for the length of it.',
+  ],
+  holiday: [
+    '{us} declares a national holiday. {them} says it was about to.',
+    'It is a holiday. Both armies are swapping sweets until further notice.',
+  ],
   quiet: [
     'Our border expert: it is a very nice pebble.',
     '{us} general promotes a pony. It outranks him in every photograph.',
@@ -85,6 +97,8 @@ export class News {
     for (const e of m.events) {
       if (e.kind === 'hut') this.story = [e.up ? 'hut' : 'down', e.side];
       else if (e.kind === 'spill') this.story ??= ['spill', e.side];
+      // A favor is news at once.
+      else if (e.kind === 'favor') { this.nextAt = m.time + HOLD; return this.pick(e.favor, e.side); }
     }
     if (m.time < this.nextAt || m.over) return null;
     this.nextAt = m.time + HOLD;
@@ -120,7 +134,7 @@ export class News {
   }
 }
 
-const place = (m: Match): string => (m.supply ? 'valley' : 'hill');
+const place = (m: Match): string => (m.supply ? 'valley' : m.terrain.ice ? 'lake' : 'hill');
 
 export const fill = (line: string, side: Side, where = 'hill'): string =>
   line.replaceAll('{us}', COUNTRY[side]).replaceAll('{them}', COUNTRY[other(side)]).replaceAll('{place}', where);

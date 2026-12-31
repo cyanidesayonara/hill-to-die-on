@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>Hill to Die On (prototype)</title>
+<title>Hill to Die On</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/src/style.css">
 </head>
@@ -16,6 +16,7 @@
   <div id="meter"><div id="fill"></div><div id="zero"></div><div id="gain"></div></div>
   <div class="name right" id="name1"></div>
   <button id="clock" aria-label="Pause"></button>
+  <div id="pause"><button data-do="menu">Menu</button><button data-do="music"></button><button data-do="sound"></button></div>
 </header>
 <div id="news"><b>LIVE</b><span></span></div>
 <canvas id="map" aria-label="Map of the valley"></canvas>
@@ -23,9 +24,13 @@
   <div id="squads"></div>
   <div id="orders"></div>
 </footer>
+<div id="air"></div>
+<div id="coach"><img alt=""><div><b></b><p></p><small></small></div></div>
+<div id="title"><small></small><span></span></div>
 <div id="perf"></div>
 <div id="turn">The hill is wider than it is useful. Please turn the phone on its side.</div>
 <div id="card"><div id="paper"></div></div>
+<div id="scene"><p id="line"><b></b><span></span></p><button id="skip">Skip</button></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

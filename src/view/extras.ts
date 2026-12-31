@@ -120,6 +120,8 @@ export class Extras {
 
   /** The camera always finds whoever fell last. */
   react(): void {
+    // On the air it films the place it has said it would.
+    if (this.match.show) { this.aim = this.match.show.at; return; }
     for (const e of this.match.events) if (e.kind === 'topple' || e.kind === 'faceplant') this.aim = { x: e.x, z: e.z };
   }
 

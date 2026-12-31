@@ -1,9 +1,10 @@
 import type { Match, Order, Side } from '../sim/match.ts';
+import { FAVORS, type Favor } from '../sim/show.ts';
 import type { Call } from './alarm.ts';
 import type { Controls, Kind } from './controls.ts';
 import { MATCHUP } from '../sim/players.ts';
+import { FAVORS_KEPT } from '../sim/tuning.ts';
 import type { Supply } from '../sim/supply.ts';
-import type { TerrainKind } from '../sim/terrain.ts';
 import { ARM_NAME, COAT_LIGHT, COUNTRY, css, sign, SUBTITLE } from './look.ts';
 import { statement } from './news.ts';
 import type { Stage } from './stage.ts';
@@ -18,6 +19,11 @@ const ORDERS: { kind: Kind; name: string; key: string; hint: string }[] = [
   { kind: 'brace', name: 'Brace', key: 'E', hint: 'Beats a push.' },
   { kind: 'fallback', name: 'Fall back', key: 'R', hint: 'Let them trip.' },
 ];
+const FAVOR: Record<Favor, { name: string; key: string; hint: string; icon: string }> = {
+  tea: { name: 'Tea', key: 'A', hint: 'Breath for all', icon: '<path d="M2 4h9v2h1.5A2.5 2.5 0 0 1 12.5 11H11a4 4 0 0 1-4 3H6a4 4 0 0 1-4-4zM11 7.5v2h1.3a1 1 0 0 0 0-2z"/>' },
+  band: { name: 'Band', key: 'S', hint: 'Sulkers return', icon: '<path d="M5 2l9-1.5V11a2.5 2.2 0 1 1-1.6-2V4L6.6 5v7.5A2.5 2.2 0 1 1 5 10.500z"/>' },
+  holiday: { name: 'Holiday', key: 'D', hint: 'Nobody fights', icon: '<path d="M7.2 8H1a7 7 0 0 1 14 0H8.800v5a2.2 2.2 0 0 1-4.4 0H6a.6.6 0 0 0 1.2 0z"/>' },
+};
 /** Meters at the end of the bar. */
 const METER_RANGE = 12;
 /** The valley is wider, and a whole pass can change hands. */
@@ -40,7 +46,10 @@ export class Hud {
   private readonly tags: { side: Side; squad: number; el: HTMLElement; bar: HTMLElement }[] = [];
   private readonly cards: { el: HTMLElement; count: HTMLElement; doing: HTMLElement; bar: HTMLElement }[] = [];
   private readonly buttons: { kind: Kind; el: HTMLElement }[] = [];
+  private readonly favors: { favor: Favor; el: HTMLButtonElement }[] = [];
+  private readonly live = document.createElement('div');
   private newsUntil = 0;
+  private known = 'none yet';
 
   constructor(match: Match, controls: Controls, stage: Stage) {
     this.match = match;
@@ -93,9 +102,29 @@ export class Hud {
     for (const o of ORDERS) {
       const el = document.createElement('button');
       el.innerHTML = `<kbd>${o.key}</kbd><span>${o.name}</span><small>${o.hint}</small>`;
+      el.dataset.kind = o.kind;
       press(el, () => controls.order(o.kind));
       $('orders').append(el);
       this.buttons.push({ kind: o.kind, el });
+    }
+    this.live.className = 'live';
+    $('tags').append(this.live);
+    const air = $('air');
+    air.classList.toggle('on', false);
+    air.replaceChildren();
+    if (match.show) {
+      const head = document.createElement('div');
+      head.innerHTML = '<b>LIVE</b><span>Sympathy</span><div class="fund"><i></i></div><div class="fund them"><i></i></div>';
+      air.append(head);
+      for (const favor of FAVORS) {
+        const f = FAVOR[favor];
+        const el = document.createElement('button');
+        el.innerHTML = `<kbd>${f.key}</kbd><svg viewBox="0 0 16 16" aria-hidden="true">${f.icon}</svg><span>${f.name}</span><small>${f.hint}</small>`;
+        el.setAttribute('aria-label', `${f.name}: ${f.hint}`);
+        press(el, () => controls.onFavor(favor));
+        air.append(el);
+        this.favors.push({ favor, el });
+      }
     }
     // Fingers have no P, and a mouse may as well use it.
     $('clock').onclick = () => { $('clock').blur(); controls.onPause(); };
@@ -109,6 +138,30 @@ export class Hud {
     this.newsUntil = this.match.time + 6;
   }
 
+  /** Only the orders that have been explained. */
+  know(kinds: readonly string[]): void {
+    if (kinds.join() === this.known) return;
+    this.known = kinds.join();
+    for (const b of this.buttons) b.el.style.display = kinds.includes(b.kind) ? '' : 'none';
+    $('orders').style.visibility = kinds.length ? '' : 'hidden';
+  }
+
+  private air(stage: Stage, playing: boolean): void {
+    const { show } = this.match;
+    $('air').classList.toggle('on', playing && show !== null);
+    this.live.classList.toggle('on', playing && show !== null);
+    if (!show || !playing) return;
+    const p = stage.screen(show.at.x, Math.min(this.match.terrain.depth, show.at.z + show.wide), 0.4);
+    this.live.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
+    setText(this.live, this.match.holiday > 0 ? 'HOLIDAY' : `LIVE ${Math.ceil(show.left)}`);
+    ([0, 1] as const).forEach((side) => {
+      const bar = $('air').querySelectorAll<HTMLElement>('.fund i')[side]!;
+      bar.style.transform = `scaleX(${(show.footage[side] / FAVORS_KEPT).toFixed(3)})`;
+      bar.classList.toggle('full', show.ready(side));
+    });
+    for (const f of this.favors) f.el.disabled = !show.can(0, f.favor);
+  }
+
   update(stage: Stage, playing: boolean, calls: readonly Call[], paused = false): void {
     const { match, controls } = this;
     const g = match.gained;
@@ -116,9 +169,13 @@ export class Hud {
     const who = Math.abs(g) < 0.05 ? 'Even' : `${Math.abs(g).toFixed(1)} m for ${g > 0 ? 'Round' : 'Square'}`;
     setText($('gain'), who, true);
     const left = Math.max(0, Math.ceil(match.seconds - match.time));
-    setText($('clock'), paused ? 'Paused' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+    const endless = !Number.isFinite(match.seconds);
+    setText($('clock'), paused ? 'Paused' : endless ? 'Lesson' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+    $('pause').classList.toggle('on', playing && paused);
     $('bottom').classList.toggle('off', !playing);
+    $('top').classList.toggle('off', !playing && !match.over);
     if (match.time > this.newsUntil || !playing) $('news').classList.remove('on');
+    this.air(stage, playing);
 
     const put: { x: number; y: number }[] = [];
     for (const t of this.tags) {
@@ -188,6 +245,7 @@ const HOW = {
     ['Right drag', 'Draw the line they stand on. Short is deep, long is thin.'],
     ['Q W E R', 'Push, hold, brace, fall back.'],
     ['Wheel and arrows', 'Look closer and around. M is silence.'],
+    ['A S D', 'Favors from the ministry: tea, a band, a holiday.'],
     ['P or the clock', 'Pause. You can look around and give orders meanwhile.'],
   ],
   touch: [
@@ -199,13 +257,16 @@ const HOW = {
   ],
 } as const;
 
-/** What the two maps are called on the first page. */
-const MAPS: { kind: TerrainKind; name: string; about: string }[] = [
-  { kind: 'hill', name: 'The mountain', about: 'One slope, three minutes. Start here.' },
+/** The maps of a free match. */
+export type MapName = 'hill' | 'lake' | 'valley';
+const MAPS: { kind: MapName; name: string; about: string }[] = [
+  { kind: 'hill', name: 'The mountain', about: 'One slope, four ledges. Three minutes.' },
+  { kind: 'lake', name: 'The lake', about: 'Ice, and one island. Three minutes.' },
   { kind: 'valley', name: 'The valley', about: 'Three passes, huts and tea. Ten minutes.' },
 ];
 const STORY = {
   hill: 'Move the border. You have three minutes.',
+  lake: 'Move the border. Boots do not hold on ice, except on the island.',
   valley: 'Stand between the stakes to put up a hut, and the border goes round it. Porters carry tea to it. Without tea nobody rests properly, so mind your road and visit theirs.',
 };
 const FAR = {
@@ -213,12 +274,13 @@ const FAR = {
   touch: ['Small map', 'Touch it to look there. A bell and a red ring: trouble.'],
 } as const;
 
-export function showIntro(touch: boolean, map: TerrainKind, choose: (map: TerrainKind) => void, go: () => void, met: { line: string; reset: () => void } | null = null): void {
+export function showIntro(touch: boolean, map: MapName, choose: (map: MapName) => void, go: () => void, menu: () => void, met: { line: string; reset: () => void } | null = null): void {
   const valley = map === 'valley';
+  const place = valley ? 'valley' : map === 'lake' ? 'lake' : 'hill';
   const how = [...HOW[touch ? 'touch' : 'mouse'], ...(valley ? [FAR[touch ? 'touch' : 'mouse']] : [])];
   card(`<h1>Hill to Die On</h1>
     <h2>${SUBTITLE}</h2>
-    <p>You command ${COUNTRY[0]}. The other half of this ${valley ? 'valley' : 'hill'} belongs to ${COUNTRY[1]}, which is an outrage. ${STORY[valley ? 'valley' : 'hill']}</p>
+    <p>You command ${COUNTRY[0]}. The other half of this ${place} belongs to ${COUNTRY[1]}, which is an outrage. ${STORY[place]} Falling over in the white frame earns sympathy, and sympathy earns favors.</p>
     <div class="maps">${MAPS.map((m) => `<button data-map="${m.kind}" class="${m.kind === map ? 'on' : ''}">${m.name}<small>${m.about}</small></button>`).join('')}</div>
     ${met ? `<p class="met">${met.line} <button class="back">Ask for the first one</button></p>` : ''}
     <ul class="rack">
@@ -231,14 +293,18 @@ export function showIntro(touch: boolean, map: TerrainKind, choose: (map: Terrai
     </ul>
     <table>${how.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
     <p class="note">Red faces are tired. Gray rock is too steep${valley ? '' : ' to push up, and ponies will not try'}. A red ring on the ground is a sack on its way${valley ? '' : ': step out of it'}.</p>
-    <button class="go">Start the incident</button>`, go);
+    <button class="go">Start the incident</button> <button class="menu">Menu</button>`, go);
+  $('paper').querySelector('.menu')!.addEventListener('click', menu, { once: true });
   if (met) $('paper').querySelector('.back')!.addEventListener('click', met.reset, { once: true });
   for (const b of $('paper').querySelectorAll<HTMLButtonElement>('.maps button')) {
-    b.addEventListener('click', () => choose(b.dataset.map as TerrainKind));
+    b.addEventListener('click', () => choose(b.dataset.map as MapName));
   }
 }
 
-export function showEnd(match: Match, next: string, go: () => void, back: () => void): void {
+/** What the buttons at the end are called, and where they lead. */
+export interface Next { say: string; go: [string, () => void]; back: [string, () => void]; menu: () => void }
+
+export function showEnd(match: Match, next: Next): void {
   const g = match.gained;
   const title = match.winner === null ? 'The border is where it was'
     : `${Math.abs(g).toFixed(1)} meters of gravel for ${COUNTRY[match.winner]}`;
@@ -258,10 +324,12 @@ export function showEnd(match: Match, next: string, go: () => void, back: () => 
       ${row('Hats lost', (c) => `${c.hats} of ${match.fighters.length / 2}`)}
       ${row('Time spent sulking', (c) => time(c.sulkSeconds))}
       ${match.supply ? supplies(match.supply) : ''}
+      ${match.show ? row('Falls on television', (c) => String(match.show!.filmed[c === a ? 0 : 1])) : ''}
     </table>
-    <p class="note">${next}</p>
-    <button class="go">Another go</button> <button class="back">Choose a map</button>`, go);
-  $('paper').querySelector('.back')!.addEventListener('click', back, { once: true });
+    <p class="note">${next.say}</p>
+    <button class="go">${next.go[0]}</button> <button class="back">${next.back[0]}</button> <button class="menu">Menu</button>`, next.go[1]);
+  $('paper').querySelector('.back')!.addEventListener('click', next.back[1], { once: true });
+  $('paper').querySelector('.menu')!.addEventListener('click', next.menu, { once: true });
 }
 
 function supplies(s: Supply): string {
@@ -272,7 +340,7 @@ function supplies(s: Supply): string {
 
 export function hideCard(): void { $('card').classList.remove('on'); }
 
-function card(html: string, go: () => void): void {
+export function card(html: string, go: () => void): void {
   $('paper').innerHTML = html;
   $('card').classList.add('on');
   const b = $('paper').querySelector<HTMLButtonElement>('.go')!;
