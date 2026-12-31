@@ -12,7 +12,7 @@ export interface Pupil {
   chase: ReadonlyMap<number, number>;
   /** Seconds this lesson has been up. */
   since: number;
-  /** Seconds in a row that holds() was true. */
+  /** Seconds that holds() was true, less half of those that it was not. */
   held: number;
 }
 
@@ -75,7 +75,7 @@ export const CHAPTERS: readonly Chapter[] = [
       { say: { mouse: 'Right click on the ground and they walk there. Try the ring.', touch: 'Put a finger on them and drag it to the ring. They walk there.' }, spot: RING, foe: 'wait', done: (p) => Math.hypot(mine(p).mx - RING.x, mine(p).mz - RING.z) < 2 },
       { say: { mouse: 'Now the others. Right click on one of them, and yours go and shove.', touch: 'Now the others. Drag from your squad onto one of them, and yours go and shove.' }, foe: 'wait', orders: ['push'], holds: (p) => mine(p).contact && mine(p).order === 'push', done: (p) => p.held > 1.5 },
       { say: 'Good. The posts move with whoever stands past them. The bar over a squad is its breath, and shoving uses it up.', foe: 'wait', done: (p) => p.match.gained > 1.6 || mine(p).stamina < 0.3 || p.since > 25 },
-      { say: { mouse: 'They have had enough for now. Press W, or the button, and let yours stand and breathe.', touch: 'They have had enough for now. Press Hold and let yours stand and breathe.' }, foe: 'rest', orders: ['push', 'hold'], mark: '#orders button[data-kind=hold]', holds: (p) => mine(p).order === 'hold' && !mine(p).contact, done: (p) => (p.held > 1 && mine(p).stamina > 0.75) || p.held > 9 },
+      { say: { mouse: 'They have had enough for now. Press W, or the button, and let yours stand and breathe.', touch: 'They have had enough for now. Press Hold and let yours stand and breathe.' }, foe: 'rest', orders: ['push', 'hold'], mark: '#orders button[data-kind=hold]', holds: (p) => mine(p).order === 'hold', done: (p) => (p.held > 3 && mine(p).stamina > 0.75) || p.held > 9 },
       { say: { mouse: 'Here they come. Press E to brace: heels in the ground, and their shove breaks on you.', touch: 'Here they come. Press Brace: heels in the ground, and their shove breaks on you.' }, foe: 'come', orders: ['push', 'hold', 'brace'], mark: '#orders button[data-kind=brace]', holds: (p) => mine(p).order === 'brace' && mine(p).contact, done: (p) => p.held > 3.5 },
       { say: { mouse: 'Look at their bar. Now they are the tired ones. Shove! Q, or right click on them.', touch: 'Look at their bar. Now they are the tired ones. Shove! Press Push, or drag onto them.' }, foe: 'come', orders: ['push', 'hold', 'brace', 'fallback'], mark: '#orders button[data-kind=push]', holds: (p) => mine(p).order === 'push' && mine(p).contact, done: (p) => p.held > 4 || (p.match.squads[1][0]!.up < 4 && p.since > TO_READ) },
       { say: 'That is all there is to it. Shove when you are fresh, dig in when they are, breathe when nobody looks. Three meters of gravel, and you are a hero.', foe: 'come', done: (p) => (p.match.gained > 3 && p.since > TO_READ) || p.since > 40 },
@@ -148,10 +148,17 @@ export function sparring(what: () => Foe): Player {
     const foe = m.squads[side === 0 ? 1 : 0][0]!;
     const home = side === 0 ? -1 : 1;
     if (s.up === 0) return;
+    const back = () => {
+      // Well away from the others. At a fixed spot they walked straight into
+      // whoever had just pushed them there, and nobody ever got to rest.
+      const x = home * Math.min(17, Math.max(9, home * foe.mx + 8));
+      if (Math.hypot(s.mx - x, s.mz - 14) > 2.5 && (!s.target || Math.abs(s.target.x - x) > 1.5)) m.command(side, { squads: [0], kind: 'go', x, z: 14, fx: -home, fz: 0 });
+    };
     switch (what()) {
       case 'wait': if (s.order !== 'hold') m.command(side, { squads: [0], kind: 'hold' }); break;
-      case 'rest': if (Math.hypot(s.mx - home * 9, s.mz - 14) > 2.5 && !s.target) m.command(side, { squads: [0], kind: 'go', x: home * 9, z: 14, fx: -home, fz: 0 }); break;
-      case 'come': if (foe.up > 0) shoveAt(m, s, foe); break;
+      case 'rest': back(); break;
+      // Not into a squad that is still getting up. That would teach nothing.
+      case 'come': if (foe.up >= 6 || (s.contact && foe.up >= 3)) shoveAt(m, s, foe); else back(); break;
     }
   });
 }
@@ -187,7 +194,9 @@ export class Teacher {
     if (!l) return false;
     this.since += dt;
     const p: Pupil = { match, selected, chase, since: this.since, held: this.held };
-    p.held = this.held = l.holds?.(p) ? this.held + dt : 0;
+    // Slowly back and not to nothing: in a scrum contact flickers, and a lesson
+    // that was nearly learned began again and again.
+    p.held = this.held = l.holds?.(p) ? this.held + dt : Math.max(0, this.held - dt / 2);
     if (!l.done(p)) return false;
     this.at++;
     this.since = 0;

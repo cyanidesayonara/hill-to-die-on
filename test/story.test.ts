@@ -59,6 +59,8 @@ test('the first chapter can be learned by doing what it says', () => {
     // Long enough to read, short enough for a first chapter.
     expect(Math.min(...took), `seed ${seed}`).toBeGreaterThan(1.4);
     expect(took.at(-1)).toBeGreaterThan(5);
+    // One in three used to hang in the lesson about resting.
+    expect(Math.max(...took), `seed ${seed}`).toBeLessThan(35);
     expect(match.time).toBeGreaterThan(30);
     expect(match.time).toBeLessThan(150);
   }
