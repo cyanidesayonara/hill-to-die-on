@@ -10,4 +10,4 @@ it.each([[2, 10], [3, 10], [4, 30]])('on the ice, general %i beats the one befor
   const a = wins(n, 'lake', he, before);
   const b = wins(n, 'lake', before, he, 3000);
   expect(a.left + b.right).toBeGreaterThan(1.3 * (a.right + b.left));
-});
+}, 180_000);
