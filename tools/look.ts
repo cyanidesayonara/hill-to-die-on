@@ -80,11 +80,27 @@ async function valley(): Promise<void> {
   await page.close();
 }
 
+/** A few moments of the story, and its menu. */
+async function story(): Promise<void> {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  page.on('pageerror', (e: Error) => errors.push(e.message));
+  await page.goto(page0);
+  await page.waitForFunction('window.hill');
+  await page.evaluate('hill.takeClock()');
+  const take = async (name: string, what: string) => { await page.evaluate(what); await page.screenshot({ path: `${out}/${name}.png` }); };
+  await take('s0-menu', 'hill.draw(0.016)');
+  for (const [n, seconds] of [[0, 13], [1, 6], [2, 8], [3, 8], [4, 8], [5, 16], [6, 8]] as const) await take(`s${n + 1}-scene`, `hill.story(${n}); hill.show(${seconds})`);
+  await take('s8-scene', 'hill.finale(); hill.show(16)');
+  await take('s9-lake', 'hill.story(5, true); hill.run(20); for (let i = 0; i < 9; i++) hill.draw(0.1)');
+  await page.close();
+}
+
 await Promise.all([
   ...jobs.map(([seed, shots]) => film(seed, shots)),
   // Without color: can the two sides still be told apart?
   film(10, [{ name: 'gray', seconds: 40 }], undefined, undefined, true),
   valley(),
+  story(),
 ]);
 await browser.close();
 console.log(errors.length ? `Errors on the page:\n${errors.join('\n')}` : `No errors on the page. Pictures are in ${out}`);

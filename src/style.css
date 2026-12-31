@@ -73,9 +73,9 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
 #orders button { min-width: 138px; }
 #orders span { white-space: nowrap; }
 #orders button.on { box-shadow: inset 0 -4px var(--ink); }
-#orders kbd { float: right; font: inherit; border: 1px solid var(--rule); padding: 0 6px; }
+#orders kbd { float: right; margin-left: 10px; font: inherit; border: 1px solid var(--rule); padding: 0 6px; }
 #orders span { font-size: 18px; }
-#bottom.off { visibility: hidden; }
+#bottom.off, #top.off, #top.off #clock { visibility: hidden; }
 
 #perf { position: fixed; right: 10px; top: 10px; font: 12px/1.4 ui-monospace, monospace; background: var(--paper); padding: 4px 8px; display: none; white-space: pre; }
 
@@ -93,7 +93,7 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
 #paper th, #paper td { text-align: left; font-weight: normal; padding: 4px 8px 4px 0; border-top: 1px solid var(--rule); vertical-align: top; }
 #paper thead th { border-top: 0; font-size: 14px; }
 #paper td.n, #paper th.n { text-align: right; font-variant-numeric: tabular-nums; }
-.maps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 14px; }
+.maps { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin: 0 0 14px; }
 .maps button { background: none; border: 1px solid var(--ink); padding: 9px 12px; text-align: left; font-size: 18px; }
 .maps button small { display: block; font-size: 14px; opacity: 0.8; margin-top: 2px; }
 .maps button:hover { background: #e9e1cc; }
@@ -105,6 +105,88 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
 #paper .note { font-size: 15px; opacity: 0.8; margin: 0 0 12px; }
 #paper blockquote { margin: 0 0 10px; font-size: 17px; line-height: 1.35; padding: 0; }
 #paper blockquote b { font-weight: normal; border-bottom: 1px solid var(--ink); }
+
+/* A scene: two bars, one of them with the words on it. */
+#scene { position: fixed; inset: 0; z-index: 3; display: none; cursor: pointer; touch-action: manipulation; }
+#scene.on { display: block; }
+#scene::before, #scene::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 8vh; background: #16181a; }
+#scene::after { top: auto; bottom: 0; height: 19vh; }
+#line { position: absolute; z-index: 1; left: 50%; bottom: 0; transform: translateX(-50%); width: min(980px, 92vw); height: 19vh; margin: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; color: #fbfbf6; font-size: clamp(16px, 3.5vh, 36px); line-height: 1.25; text-align: center; text-wrap: balance; opacity: 0; }
+#line.on { opacity: 1; }
+#line b { font-weight: normal; font-size: 0.72em; color: var(--c); }
+#line i { font-style: normal; opacity: 0; }
+#skip { position: absolute; z-index: 1; right: max(14px, env(safe-area-inset-right)); top: 0; height: 8vh; min-height: 32px; background: none; border: 0; color: #fbfbf6; opacity: 0.8; font-size: 17px; padding: 0 12px; }
+#skip:hover { opacity: 1; text-decoration: underline; }
+
+/* The first page. */
+#paper .cast { display: grid; grid-template-columns: auto 1fr auto; gap: 18px; align-items: center; text-align: center; margin-bottom: 10px; }
+.cast img { width: 104px; height: 104px; border: 1px solid var(--ink); display: block; }
+.cast h2 { margin-bottom: 0 !important; }
+#paper .doors { display: flex; gap: 12px; align-items: center; margin: 14px 0; }
+#paper .free { background: none; border: 1px solid var(--ink); font-size: 20px; padding: 12px 22px; }
+#paper .free:hover { background: #e9e1cc; }
+.chapters { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; border-top: 1px solid var(--rule); }
+.chapters button { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--rule); padding: 7px 8px; text-align: left; font-size: 17px; }
+.chapters button:hover { background: #e9e1cc; }
+.chapters button.on { background: var(--ink); color: var(--paper); }
+.chapters b { font-weight: normal; }
+.chapters small { display: block; font-size: 14px; opacity: 0.8; }
+.chapters em { float: right; font-style: normal; font-size: 13px; color: var(--stamp); border: 1px solid; padding: 0 6px; transform: rotate(-3deg); }
+.chapters .on em { color: inherit; }
+#paper .settings { margin: 0; }
+.settings button, #paper .menu { background: none; border: 0; border-bottom: 1px solid var(--ink); font-size: 16px; padding: 3px 0; margin-right: 18px; }
+#paper .menu { margin: 0 0 0 22px; font-size: 17px; }
+
+/* What the ministry thinks of it, and what it will do about it. */
+#air { position: fixed; left: 16px; top: 50%; transform: translateY(-50%); width: 148px; display: none; background: var(--paper); border: 1px solid var(--ink); }
+#air.on { display: block; }
+#air div { font-size: 14px; }
+#air > div { padding: 8px 10px; }
+#air b { background: var(--stamp); color: #fff; font-weight: normal; padding: 1px 6px; margin-right: 8px; font-size: 13px; }
+.fund { height: 12px; margin-top: 7px; border: 1px solid var(--ink); position: relative; background: #ddd4be; }
+.fund::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px solid var(--ink); }
+.fund i { display: block; height: 100%; background: #9b8f78; transform-origin: left; }
+.fund i.full { background: #2f7d4b; }
+.fund.them { height: 5px; }
+.fund.them i { background: var(--ink); }
+#air button { display: block; width: 100%; background: none; border: 0; border-top: 1px solid var(--rule); padding: 8px 10px; text-align: left; touch-action: manipulation; }
+#air button:not(:disabled) { background: #d8e6cf; }
+#air button:not(:disabled):hover { background: #c3dab5; }
+#air button:disabled { cursor: default; color: #7c7567; }
+#air svg { width: 16px; height: 16px; margin-right: 8px; }
+#air span { font-size: 17px; }
+#air > div span { font-size: 14px; }
+#air small { display: block; font-size: 13px; opacity: 0.8; }
+#air kbd { float: right; font: inherit; font-size: 14px; border: 1px solid var(--rule); padding: 0 6px; }
+.live { position: absolute; left: 0; top: 0; display: none; background: var(--stamp); color: #fff; font-size: 13px; line-height: 1; padding: 3px 6px; will-change: transform; font-variant-numeric: tabular-nums; }
+.live.on { display: block; }
+
+/* Somebody with a basket has advice. */
+#coach { position: fixed; top: calc(68px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(660px, 62vw); display: none; background: var(--paper); border: 1px solid var(--ink); box-shadow: 4px 4px 0 rgb(38 35 31 / 0.3); pointer-events: none; }
+#coach.on { display: flex; }
+#coach img { width: 92px; height: 92px; border-right: 1px solid var(--ink); flex: none; align-self: start; }
+#coach div { padding: 9px 14px; }
+#coach b { font-weight: normal; font-size: 14px; opacity: 0.8; }
+#coach p { margin: 2px 0 0; font-size: 18px; line-height: 1.3; }
+#coach small { font-size: 14px; opacity: 0.8; }
+#coach.new { animation: hello 0.35s ease-out; }
+@keyframes hello { from { transform: translateX(-50%) translateY(-14px); opacity: 0; } }
+.mark { animation: mark 0.7s ease-in-out infinite alternate; }
+@keyframes mark { from { box-shadow: 0 0 0 0 #f0c33c; } to { box-shadow: 0 0 0 6px #f0c33c; } }
+
+#title { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; opacity: 0; color: #fff; text-shadow: 0 2px 14px rgb(0 0 0 / 0.65); }
+#title span { font-size: clamp(34px, 7vw, 84px); line-height: 1.05; }
+#title small { font-size: clamp(16px, 2.4vw, 28px); }
+#title.on { animation: title 2.8s ease-in-out; }
+@keyframes title { 0% { opacity: 0; } 14%, 66% { opacity: 1; } 100% { opacity: 0; } }
+
+#pause { position: absolute; top: calc(100% + 8px); right: -86px; display: none; background: var(--paper); border: 1px solid var(--ink); pointer-events: auto; }
+#pause.on { display: flex; }
+#pause button { background: none; border: 0; border-right: 1px solid var(--rule); padding: 9px 14px; white-space: nowrap; }
+#pause button:last-child { border: 0; }
+#pause button:hover { background: #e9e1cc; }
+
+@media (prefers-reduced-motion: reduce) { #coach.new, .mark { animation: none; } .mark { box-shadow: 0 0 0 5px #f0c33c; } }
 
 /* Six squads and four orders need this much for all their words. */
 @media (max-width: 1540px) {
@@ -122,7 +204,7 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
 
 /* Fingers have no keys. */
 @media (pointer: coarse) {
-  #orders kbd { display: none; }
+  #orders kbd, #air kbd { display: none; }
   #orders button, #squads button { touch-action: manipulation; }
 }
 
@@ -161,8 +243,33 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
   .maps button small { font-size: 12px; }
   /* Under the clock: the thumbs are at the bottom. */
   #map { width: 136px; height: 102px; right: max(8px, env(safe-area-inset-right)); bottom: auto; top: calc(6px + env(safe-area-inset-top)); }
+  #paper .cast { gap: 12px; margin-bottom: 4px; }
+  .cast img { width: 62px; height: 62px; }
+  #paper .doors { margin: 7px 0; }
+  #paper .free { font-size: 16px; padding: 8px 16px; }
+  .chapters button { font-size: 14px; padding: 4px 6px; }
+  .chapters small { font-size: 12px; }
+  .settings button { font-size: 14px; }
+  #air { width: 92px; left: max(8px, env(safe-area-inset-left)); top: calc(50% - 14px); }
+  #air > div { padding: 4px 6px; }
+  #air > div span, #air small { display: none; }
+  #air .fund { height: 9px; margin-top: 4px; }
+  #air .fund.them { height: 4px; }
+  #air b { font-size: 11px; }
+  #air button { padding: 0 6px; height: 40px; }
+  #air span { font-size: 14px; }
+  #air svg { width: 14px; height: 14px; margin-right: 5px; }
+  #coach { top: calc(42px + env(safe-area-inset-top)); width: min(540px, 60vw); }
+  #coach img { width: 58px; height: 58px; }
+  #coach div { padding: 5px 9px; }
+  #coach b { display: none; }
+  #coach p { font-size: 14px; line-height: 1.25; margin: 0; }
+  #coach small { font-size: 12px; }
+  #pause { right: -70px; }
+  #pause button { padding: 9px 11px; font-size: 14px; }
   /* Always in sight, however short the page around the game makes it. */
-  #paper .go { font-size: 16px; padding: 9px 20px; position: sticky; bottom: 0; display: block; margin-left: auto; }
+  #paper .go { font-size: 16px; padding: 9px 20px; position: sticky; bottom: 0; float: right; }
+  #paper .doors .go { float: none; }
 }
 
 /* The smallest phones. */

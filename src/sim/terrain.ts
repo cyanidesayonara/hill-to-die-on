@@ -5,9 +5,11 @@ import * as V from './valley.ts';
  * hill: the first map. The same on both sides, so neither country has the better
  *       half and both have to push somebody uphill sooner or later.
  * valley: the second map, see valley.ts.
+ * lake: the third map. Ice between two shores, with an island in it.
+ * meadow: an easy slope for the first chapters.
  * flat, ramp: only for tests. The ramp climbs toward side 1's home.
  */
-export type TerrainKind = 'hill' | 'valley' | 'flat' | 'ramp';
+export type TerrainKind = 'hill' | 'valley' | 'lake' | 'meadow' | 'flat' | 'ramp';
 export interface Terrain {
   kind: TerrainKind;
   /** Half the width, and bottom to top, in whole meters. */
@@ -18,6 +20,8 @@ export interface Terrain {
   height(x: number, z: number): number;
   /** Uphill direction times steepness. */
   grade(x: number, z: number): [number, number];
+  /** 0 on dry land to 1 on bare ice. Left out where there is none. */
+  ice?(x: number, z: number): number;
 }
 
 const softplus = (t: number, w: number) => (t / w > 30 ? t : w * Math.log(1 + Math.exp(t / w)));
@@ -73,6 +77,39 @@ function mountain(x: number, z: number): [number, number, number] {
   return [h, hx, hz];
 }
 
+/** Two shores, a cliff at the far end and an island, with ice in between. */
+function lake(x: number, z: number): [number, number, number] {
+  const s = Math.sign(x);
+  const a = Math.abs(x);
+  const dz = z - T.ISLE_AT;
+  const isle = T.ISLE * Math.exp(-(x * x + dz * dz) / (T.ISLE_WIDE * T.ISLE_WIDE));
+  const k = -2 / (T.ISLE_WIDE * T.ISLE_WIDE);
+  return [
+    T.SHORE_RISE * softplus(a - T.SHORE_AT, 0.8) + T.CLIFF_RISE * softplus(z - T.ICE_TO, 0.6) + isle,
+    s * T.SHORE_RISE * logistic(a - T.SHORE_AT, 0.8) + isle * k * x,
+    T.CLIFF_RISE * logistic(z - T.ICE_TO, 0.6) + isle * k * dz,
+  ];
+}
+
+function ice(x: number, z: number): number {
+  const a = Math.abs(x);
+  const r = Math.sqrt(x * x + (z - T.ISLE_AT) ** 2);
+  // The shoreline wanders a little, the same way on both sides.
+  const shore = T.SHORE_AT + 0.7 * Math.sin(z * 0.6);
+  return smooth(shore - a) * smooth(z - T.ICE_FROM) * smooth(T.ICE_TO - z) * smooth(r - T.ISLE_WIDE + 0.4);
+}
+
+function meadow(x: number, z: number): [number, number, number] {
+  const s = Math.sign(x);
+  const a = Math.abs(x);
+  const ridge = T.MEADOW_RIDGE * Math.exp(-((a / T.RIDGE_WIDE) ** 2));
+  return [
+    T.MEADOW_TILT * z + ridge + T.MEADOW_HOME * softplus(a - T.HOME_RISE_FROM, BEND),
+    s * (((-2 * a) / (T.RIDGE_WIDE * T.RIDGE_WIDE)) * ridge + T.MEADOW_HOME * logistic(a - T.HOME_RISE_FROM, BEND)),
+    T.MEADOW_TILT,
+  ];
+}
+
 const RAMP = 0.2;
 
 export function makeTerrain(kind: TerrainKind): Terrain {
@@ -80,6 +117,11 @@ export function makeTerrain(kind: TerrainKind): Terrain {
   if (kind === 'valley') return { kind, half: V.HALF, depth: V.DEPTH, seconds: T.VALLEY_SECONDS, height: V.height, grade: V.grade };
   if (kind === 'hill') {
     return { kind, ...size, height: (x, z) => mountain(x, z)[0], grade: (x, z) => { const m = mountain(x, z); return [m[1], m[2]]; } };
+  }
+  if (kind === 'lake' || kind === 'meadow') {
+    const all = kind === 'lake' ? lake : meadow;
+    const land = { kind, ...size, height: (x: number, z: number) => all(x, z)[0], grade: (x: number, z: number): [number, number] => { const m = all(x, z); return [m[1], m[2]]; } };
+    return kind === 'lake' ? { ...land, ice } : land;
   }
   if (kind === 'ramp') return { kind, ...size, height: (x) => RAMP * (x + T.FIELD_X), grade: () => [RAMP, 0] };
   return { kind, ...size, height: () => 0, grade: () => [0, 0] };

@@ -86,7 +86,7 @@ What orders do, with bare hands: push beats hold, brace beats push, fresh beats 
 - **Four generals, each better than the last.** The first only knows how to charge, and keeps his riders for the parade. Beat him and the next one comes: one who thinks but ignores what squads carry, one who plays the scripted plan slowly, without patience and without looking up, and one who plays all of it. Lose twice and the one before is back. This is the difficulty setting, without a menu. It was two generals, but on the mountain the first beat a charge 39 to 1, which is no welcome for someone new, and the second beat the first 40 to 0.
 - **Walking past people moves no posts.** Never pushing, and only ever sending everybody to a spot behind the other side, beat the best general 19 to 12. Most of them fell, but falling costs no gravel, and those who slipped through took the border along. Within 5 meters of an opposing squad a post now only moves for people who push or stand. The same trick now loses 2 to 18.
 - **Added later, small:** the clock is a pause button, and in a pause you can look around and give orders. The game remembers which general you have reached on each map. On a slow device it gives up sharpness and then shadows by itself, and takes them back if that did not help.
-- **Added, small:** contour lines, generals in armchairs, a television crew and one line of news at a time. They change nothing in the match.
+- **Added, small:** contour lines, generals in armchairs, a television crew and one line of news at a time. They changed nothing in the match until television started to give favors, see `docs/STORY.md`.
 
 Tried and dropped, with the riders: riding round the end of the line along the gullies to come from behind. It took so long that riders who stood still all match did as well. Riders that were heavy instead of fast, too: four of them won against everybody, braced poles included, and the gallop did not matter.
 
@@ -123,7 +123,7 @@ Meters are the average along the border. Every row is 40 matches, from `npm run 
 
 ### Not checked
 
-- **Whether it is over too soon.** Between two equal generals on the mountain, whoever leads at half time wins 9 matches of 10. Faster or slower posts change nothing about it. If it feels decided too early to Santtu, that is the next thing to work on.
+- **Whether it is over too soon.** Between two equal generals on the mountain, whoever leads at half time won 9 matches of 10. Faster or slower posts change nothing about it. With favors it is about 7 of 10, see `docs/STORY.md`. If it feels decided too early to Santtu, that is the next thing to work on.
 - **A person playing.** The computer was tuned against scripts, so it may be too easy or too hard. The steps between the generals are large for a script. For a person they may be too large or not there at all.
 - **A real phone or tablet.** Fingers and frame rate are only tried on an imitation.
 - **Frame rate on a real graphics card.** The machine that measured has none. Press F in the game to see the real number.

@@ -367,6 +367,11 @@ export class Crowd {
         else if (load < 0.5) { armL = armR = -0.5; crouch = 0.9; pitch = 0.45; }
         else { armL = armR = -2.5 + Math.sin(time * 4 + f.id) * 0.15; spread = -0.1; }
       } else if (f.arm === 'shield') { armL = -1.35; spread = 0; if (!shove && !touch) pitch = Math.min(pitch, 0.1); }
+      if (this.match.holiday > 0) {
+        // Everybody waves at the people they were shoving.
+        pitch = -0.05; crouch = 0; spread = 0.25; head = 0;
+        armL = -0.2; armR = -2.75 + Math.sin(time * 8 + f.id) * 0.4;
+      }
       pitch -= p.jolt * 0.45;
       if (f.balance < 0.45) {
         // Going, going. Arms round and round, weight on the heels.

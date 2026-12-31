@@ -326,3 +326,39 @@ export function play(m: Match, left: Player, right: Player): Match {
   }
   return m;
 }
+
+/** Share of a side sitting in the mud that is worth a band, and how much breath
+ *  the rest may have left before somebody rings about tea. */
+const EMPTY_LINE = 0.3;
+const OUT_OF_BREATH = 0.38;
+/** Worse off than the other side by this much, and it is time for a holiday. */
+const WORSE = 0.22;
+/** Seconds before the end after which nothing is worth saving up for. */
+const LAST_CALL = 25;
+
+/** Rings the ministry when there is a reason to. */
+export function asks(m: Match, side: Side): void {
+  const { show } = m;
+  if (!show?.ready(side) || m.holiday > 0) return;
+  const all = [0, 0];
+  const up = [0, 0];
+  const breath = [0, 0];
+  for (const f of m.fighters) {
+    all[f.side]!++;
+    if (f.state === 'up') { up[f.side]!++; breath[f.side]! += f.stamina; }
+  }
+  const them = side === 0 ? 1 : 0;
+  const fresh = (s: Side) => breath[s]! / Math.max(1, up[s]!);
+  const strong = (s: Side) => breath[s]! / all[s]!;
+  const late = m.seconds - m.time < LAST_CALL;
+  const favor = m.band[side] <= 0 && 1 - up[side]! / all[side]! > (late ? EMPTY_LINE / 2 : EMPTY_LINE) ? 'band'
+    : fresh(side) < OUT_OF_BREATH || (late && fresh(side) < 0.7) ? 'tea'
+      : strong(side) < strong(them) - WORSE ? 'holiday' : null;
+  if (favor && show.can(side, favor)) m.command(side, { squads: [], kind: 'favor', favor });
+}
+
+/** The same general, with a telephone and a television. */
+export const viewer = (general: Player): Player => {
+  const ring = every(1.5, asks);
+  return (m, side) => { general(m, side); ring(m, side); };
+};

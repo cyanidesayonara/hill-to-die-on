@@ -90,6 +90,9 @@ export class Ground {
     const { terrain } = this.match;
     const { half: FIELD_X, depth: FIELD_Z } = terrain;
     const valley = terrain.kind === 'valley';
+    const meadow = terrain.kind === 'meadow';
+    const frozen = new THREE.Color(0xc3e2ee);
+    const deep = new THREE.Color(0x8fc3da);
     // Fine where people stand, coarse where nobody does.
     const xs = lines([[-FIELD_X - 54, 2], [-FIELD_X - 2, FINE], [FIELD_X + 2, 2], [FIELD_X + 54, 2]]);
     const zs = lines([[-14, 1.5], [-2, FINE], [FIELD_Z + 2, 1.2], [FIELD_Z + 50, 1]]);
@@ -135,7 +138,8 @@ export class Ground {
         const outside = above + beside + below > 0.5;
         stone.push(outside ? THREE.MathUtils.clamp(Math.max(bare, above / 2), 0, 1) : bare);
         pos.push(x, y + rough * (above > 1 ? 1.1 : outside ? 0.3 : wall ? 0.7 : ROUGH * bare), -z);
-        c.lerp(turf, (1 - bare) * 0.45);
+        c.lerp(turf, (1 - bare) * (meadow ? 0.8 : 0.45));
+        if (terrain.ice) c.lerp(snow, (1 - bare) * 0.55).lerp(p > 0 ? frozen : deep, terrain.ice(x, z));
         if (wall) c.lerp(snow, THREE.MathUtils.clamp((y - z * 0.07) / 3.2 - 1.2 + rough * 0.5 + p * 0.5, 0, 1));
         else if (valley) c.lerp(road, 1 - THREE.MathUtils.smoothstep(toRoad(x, z), 0.8, 1.7));
         if (above > 0) c.lerp(rock, Math.min(1, above / 3));
