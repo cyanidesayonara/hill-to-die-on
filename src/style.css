@@ -247,7 +247,6 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
   .cast img { width: 62px; height: 62px; }
   #paper .doors { margin: 7px 0; }
   #paper .free { font-size: 16px; padding: 8px 16px; }
-  #paper .doors .go { margin-left: 0; }
   .chapters button { font-size: 14px; padding: 4px 6px; }
   .chapters small { font-size: 12px; }
   .settings button { font-size: 14px; }
@@ -269,7 +268,8 @@ button.on svg .hole, .tag.on svg .hole { fill: var(--ink); }
   #pause { right: -70px; }
   #pause button { padding: 9px 11px; font-size: 14px; }
   /* Always in sight, however short the page around the game makes it. */
-  #paper .go { font-size: 16px; padding: 9px 20px; position: sticky; bottom: 0; display: block; margin-left: auto; }
+  #paper .go { font-size: 16px; padding: 9px 20px; position: sticky; bottom: 0; float: right; }
+  #paper .doors .go { float: none; }
 }
 
 /* The smallest phones. */

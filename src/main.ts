@@ -164,6 +164,7 @@ function begin(): void {
 /** Any page that is up, any scene that runs and any match go away. */
 function clear(): void {
   hideCard();
+  document.getElementById('title')!.classList.remove('on');
   coach.say('', '', null);
   if (scene) { const s = scene; scene = null; s.end(); }
   game.stop.abort();

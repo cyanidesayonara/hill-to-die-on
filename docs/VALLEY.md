@@ -54,6 +54,8 @@ Meters are the average along the border. Every row is 40 matches, from `npm run 
 | Third against the same one who never stops for tea | 29 | 11 | 5.1 m |
 | Third against the same one who never raids the road | 22 | 15 | 2.7 m |
 
+That was before television came to the valley. With it the second beats the first 30 to 7 and the third the second 30 to 9.
+
 - **Neither country is favored.** The first general against himself: 320 to 320 in 640 fresh matches. The third against himself: 296 to 319.
 - Tests watch every fighter on every step of a whole match: nobody leaves the field, stands in the rock or gets stuck on the way.
 - The rules, both generals included, take 0.08 ms a step and 1 ms at worst. Poses and page take 0.22 ms a frame. That is with 80 fighters on a 4-core server. A view of the whole valley is 112 draw calls and 710,000 triangles, against 78 and 510,000 on the mountain.

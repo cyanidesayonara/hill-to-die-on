@@ -14,11 +14,18 @@ To change a settled one, propose it. Do not argue it again in code.
 8. The next steps, in this order: riders and a machine that throws on the first mountain, then a larger valley with a road, supplies and huts, then a decision on the full game and its economy.
 9. Material comes from how the real border works, see `docs/REALITY.md`, with imagination on top. The events stay out of it.
 
+## Settled by Santtu, 2026-12-31
+
+10. The idea is good and the game goes forward. It is a lot at the beginning, so it gets a tutorial.
+11. It gets characters, animations and cutscenes, and the good ideas so far become a first complete version. Santtu then tests all of it.
+
 ## Proposed
 
 - **three.js, TypeScript and Vite for the prototype.** It opens in a browser in seconds, and two of Santtu's other games already work this way. Many small fighters are drawn as instances of a few models. It does not settle the engine for the full game: decide that after the prototype, with the number of fighters it managed. The prototype is built this way. Rules and poses for 512 fighters fit in 1 ms, and drawing on a real graphics card is not measured yet.
 - **Names for the two countries.** The prototype says Round Country and Square Country, after their shapes. Three pairs to choose from, all plain English words so that they point at no people and no place: *Hither and Yon* (each is sure it is the Hither one), *Status and Quo*, *Dibs and Keeps*. Nobody has searched if they are taken.
 
+- **The story, its characters and every line in it,** see `docs/STORY.md`. The characters go by what they are, the Round General and the Square Minister, until the countries have names.
+- **Television gives favors,** most of all to whoever is losing, see `docs/STORY.md`.
 - **Both countries share one rack of weapons.** Shields, poles, mallets, slings, ponies and one machine that throws, taken from both traditions and carried by both sides, round on one and square on the other. If one country had the Indian weapons and the other the Chinese ones, anyone could name the real countries, and the game would have a favorite. All the bad ends are padded.
 
 ## Has it been done before?
