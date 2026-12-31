@@ -59,6 +59,10 @@ const read = (seconds: number) => (p: Pupil) => p.since > seconds;
 const matched = (p: Pupil) => [...p.chase].filter(([id, foe]) =>
   (MATCHUP[p.match.squads[0][id]!.arm][p.match.squads[1][foe]!.arm] ?? 0) > 0).length;
 
+/** Seconds. A brace that went well left nobody to shove and the border past
+ *  three meters, and the last two lessons were over before anybody saw them. */
+const TO_READ = 6;
+
 /** Where the first walk goes. */
 const RING = { x: -4, z: 16 };
 
@@ -73,8 +77,8 @@ export const CHAPTERS: readonly Chapter[] = [
       { say: 'Good. The posts move with whoever stands past them. The bar over a squad is its breath, and shoving uses it up.', foe: 'wait', done: (p) => p.match.gained > 1.6 || mine(p).stamina < 0.3 || p.since > 25 },
       { say: { mouse: 'They have had enough for now. Press W, or the button, and let yours stand and breathe.', touch: 'They have had enough for now. Press Hold and let yours stand and breathe.' }, foe: 'rest', orders: ['push', 'hold'], mark: '#orders button[data-kind=hold]', holds: (p) => mine(p).order === 'hold' && !mine(p).contact, done: (p) => (p.held > 1 && mine(p).stamina > 0.75) || p.held > 9 },
       { say: { mouse: 'Here they come. Press E to brace: heels in the ground, and their shove breaks on you.', touch: 'Here they come. Press Brace: heels in the ground, and their shove breaks on you.' }, foe: 'come', orders: ['push', 'hold', 'brace'], mark: '#orders button[data-kind=brace]', holds: (p) => mine(p).order === 'brace' && mine(p).contact, done: (p) => p.held > 3.5 },
-      { say: { mouse: 'Look at their bar. Now they are the tired ones. Shove! Q, or right click on them.', touch: 'Look at their bar. Now they are the tired ones. Shove! Press Push, or drag onto them.' }, foe: 'come', orders: ['push', 'hold', 'brace', 'fallback'], mark: '#orders button[data-kind=push]', holds: (p) => mine(p).order === 'push' && mine(p).contact, done: (p) => p.held > 4 || p.match.squads[1][0]!.up < 4 },
-      { say: 'That is all there is to it. Shove when you are fresh, dig in when they are, breathe when nobody looks. Three meters of gravel, and you are a hero.', foe: 'come', done: (p) => p.match.gained > 3 || p.since > 40 },
+      { say: { mouse: 'Look at their bar. Now they are the tired ones. Shove! Q, or right click on them.', touch: 'Look at their bar. Now they are the tired ones. Shove! Press Push, or drag onto them.' }, foe: 'come', orders: ['push', 'hold', 'brace', 'fallback'], mark: '#orders button[data-kind=push]', holds: (p) => mine(p).order === 'push' && mine(p).contact, done: (p) => p.held > 4 || (p.match.squads[1][0]!.up < 4 && p.since > TO_READ) },
+      { say: 'That is all there is to it. Shove when you are fresh, dig in when they are, breathe when nobody looks. Three meters of gravel, and you are a hero.', foe: 'come', done: (p) => (p.match.gained > 3 && p.since > TO_READ) || p.since > 40 },
     ],
   },
   {

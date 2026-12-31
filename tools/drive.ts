@@ -9,11 +9,11 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const url = `file://${resolve(import.meta.dirname, '../dist/index.html')}?seed=5`;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems: string[] = [];
-async function open(screen: object = { viewport: { width: 1280, height: 720 } }) {
+async function open(screen: object = { viewport: { width: 1280, height: 720 } }, address = url) {
   const page = await browser.newPage(screen);
   page.on('pageerror', (e: Error) => problems.push(`page error: ${e.message}`));
   page.on('request', (r: { url(): string }) => { if (!/^(file|data|blob):/.test(r.url())) problems.push(`asked the network for ${r.url()}`); });
-  await page.goto(url);
+  await page.goto(address);
   await page.waitForFunction('window.hill');
   await page.evaluate('hill.takeClock()');
   return page;
@@ -325,7 +325,144 @@ async function valley(touch: boolean): Promise<void> {
   check(`${name}: and is one press away`, Math.abs(now.look.x - (touch ? now.x[1] : call.x)) < 12);
 }
 
+/** The story, from the first page to the last scene, by doing what it says. */
+async function story(touch: boolean): Promise<void> {
+  const name = touch ? 'story, phone' : 'story';
+  const page = await open(touch ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : undefined, url.replace('?seed=5', ''));
+  const press = (q: string) => (touch ? page.tap(q) : page.click(q));
+  const pass = (seconds: number) => page.evaluate((s: number) => { (window as any).hill.run(s); (window as any).hill.draw(1 / 60); }, seconds);
+  const state = () => page.evaluate(() => {
+    const h = (window as any).hill;
+    const g = h.game;
+    return { phase: g.phase, chapter: h.chapter, scene: h.scene !== null, at: g.teacher?.at ?? -1, squads: g.match.squads[0].length, kind: g.match.terrain.kind, foe: g.match.squads[1][0].mx };
+  });
+  const text = (q: string) => page.textContent(q);
+  const inside = async (q: string) => {
+    const b = await page.locator(q).boundingBox();
+    const v = page.viewportSize();
+    return !!b && b.x >= 0 && b.y >= 0 && b.x + b.width <= v.width + 1 && b.y + b.height <= v.height + 1;
+  };
+  const spot = (side: number, squad: number) => page.evaluate(([a, b]: number[]) => {
+    const h = (window as any).hill;
+    const f = h.game.match.fighters.find((q: any) => q.side === a && q.squad === b && q.state === 'up');
+    return h.stage.screen(f.x, f.z, 0.8);
+  }, [side, squad]);
+  const ground = (x: number, z: number) => page.evaluate(([a, b]: number[]) => (window as any).hill.stage.screen(a, b, 0), [x, z]);
+  const cdp = touch ? await page.context().newCDPSession(page) : null;
+  const send = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    if (!cdp) { await page.mouse.click(to.x, to.y, { button: 'right' }); return; }
+    const t = (type: string, points: object[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+    await t('touchStart', [{ ...from, id: 0 }]);
+    for (let i = 1; i <= 4; i++) await t('touchMove', [{ x: from.x + ((to.x - from.x) * i) / 4, y: from.y + ((to.y - from.y) * i) / 4, id: 0 }]);
+    await t('touchEnd', []);
+  };
+
+  await page.evaluate('hill.draw(0.016)');
+  check(`${name}: the first page is the menu, and all of it can be reached`, (await inside('.go')) && (await page.locator('.chapters button').count()) === 7);
+  await press('.go');
+  check(`${name}: it starts with a scene`, (await state()).scene && (await state()).chapter === 0);
+  await page.evaluate('hill.show(3)');
+  check(`${name}: somebody says something`, (await text('#line b')) === 'Television' && (await text('#line span'))!.length > 20);
+  const line = await text('#line span');
+  await page.evaluate('hill.show(0.3)');
+  if (touch) await page.touchscreen.tap(400, 180); else await page.keyboard.press(' ');
+  await page.evaluate('hill.show(0.3)');
+  if (touch) await page.touchscreen.tap(400, 180); else await page.mouse.click(600, 300);
+  await page.evaluate('hill.show(0.3)');
+  check(`${name}: a press goes on to the next line`, (await text('#line span')) !== line);
+  await press('#skip');
+  check(`${name}: and it can be skipped`, !(await state()).scene && (await state()).phase === 'playing');
+  await pass(0.1);
+  check(`${name}: the porter has something to say, in sight`, (await inside('#coach')) && (await text('#coach p'))!.includes(touch ? 'Tap' : 'Click'));
+  check(`${name}: no order is shown before it is explained`, (await page.locator('#orders button:visible').count()) === 0);
+  let p = await spot(0, 0);
+  if (touch) await page.touchscreen.tap(p.x, p.y); else await page.mouse.click(p.x, p.y);
+  await pass(0.1);
+  check(`${name}: choosing the squad is the first lesson`, (await state()).at === 1);
+  await send(await spot(0, 0), await ground(-4, 16));
+  await pass(9);
+  check(`${name}: walking to the ring is the second`, (await state()).at === 2);
+  await send(await spot(0, 0), await spot(1, 0));
+  for (let i = 0; i < 40 && (await state()).at < 4; i++) await pass(1);
+  check(`${name}: shoving is the third`, (await state()).at === 4);
+  await press('#orders button[data-kind=hold]');
+  for (let i = 0; i < 20 && (await state()).at < 5; i++) await pass(1);
+  await press('#orders button[data-kind=brace]');
+  for (let i = 0; i < 40 && (await state()).at < 6; i++) await pass(1);
+  check(`${name}: resting and bracing come next`, (await state()).at >= 6);
+  await press('#orders button[data-kind=push]');
+  const asked = await page.evaluate('hill.game.match.time');
+  for (let i = 0; i < 90 && (await state()).phase === 'playing'; i++) await pass(1);
+  check(`${name}: and the last two lessons stay long enough to read`, (await page.evaluate('hill.game.match.time')) - asked > 9);
+  for (let i = 0; i < 20; i++) await page.evaluate('hill.draw(0.1)');
+  check(`${name}: the lesson ends by itself, with a page`, (await state()).phase === 'ended' && (await inside('.go')));
+
+  // The other chapters: each has its scene, its map and its squads.
+  const maps = ['meadow', 'meadow', 'hill', 'hill', 'valley', 'lake', 'hill'];
+  const squads = [1, 3, 5, 6, 6, 6, 6];
+  for (let n = 1; n < 7; n++) {
+    // Win it, or report a victory: both go on.
+    const won = n % 2 === 1;
+    await page.evaluate((win: boolean) => {
+      const h = (window as any).hill;
+      if (h.game.phase === 'playing') { h.game.match.border.fill(win ? 9 : -9); h.game.match.finish(); h.run(0.1); }
+      for (let i = 0; i < 20; i++) h.draw(0.1);
+    }, won);
+    const go = (await text('.go'))!;
+    await press(go.startsWith('Try again') ? '.back' : '.go');
+    const s = await state();
+    check(`${name}: chapter ${n + 1} is next, with a scene`, s.chapter === n && s.scene);
+    await page.evaluate('hill.show(400)');
+    const t = await state();
+    check(`${name}: which ends by itself in a match on the ${maps[n]}`, !t.scene && t.phase === 'playing' && t.kind === maps[n] && t.squads === squads[n]);
+    if (n === 1) {
+      const { foe } = t;
+      await pass(3);
+      check(`${name}: nobody comes while the porter explains`, Math.abs((await state()).foe - foe) < 0.5);
+    }
+    if (n === 5) {
+      await pass(0.05);
+      check(`${name}: favors are in sight`, (await inside('#air')) && (await page.locator('#air button:disabled').count()) === 3);
+      await page.evaluate('hill.game.match.show.footage[0] = 1');
+      await pass(0.05);
+      if (touch) await page.tap('#air button:nth-of-type(1)'); else await page.keyboard.press('a');
+      await pass(0.05);
+      check(`${name}: and one press is tea for everybody`, (await page.evaluate('hill.game.match.show.used[0].tea')) === 1);
+    }
+  }
+  await page.evaluate(() => {
+    const h = (window as any).hill;
+    h.game.match.border.fill(9); h.game.match.finish(); h.run(0.1);
+    for (let i = 0; i < 20; i++) h.draw(0.1);
+  });
+  await press('.go');
+  check(`${name}: the last page leads to the last scene`, (await state()).scene && (await state()).chapter === null);
+  await page.evaluate('hill.show(400)');
+  check(`${name}: and that to the menu, which remembers`, (await page.locator('.chapters').count()) === 1 && (await page.locator('.chapters em').count()) >= 3);
+  await press('.settings button[data-do=music]');
+  await page.reload();
+  await page.waitForFunction('window.hill');
+  check(`${name}: also after the page is closed`, (await text('.settings button[data-do=music]')) === 'Music off' && (await page.locator('.chapters em').count()) >= 3);
+  await page.evaluate('hill.takeClock()');
+  await press('.chapters button[data-chapter="3"]');
+  await press('#skip');
+  await pass(1);
+  await press('#clock');
+  await pass(0);
+  check(`${name}: a pause has a way out`, await inside('#pause button[data-do=menu]'));
+  await press('#pause button[data-do=menu]');
+  check(`${name}: to the menu`, (await page.locator('.chapters').count()) === 1);
+  // Everything a scene brings has to go again.
+  const kept = async () => { await page.evaluate('hill.draw(0.016)'); return page.evaluate(() => ({ ...(window as any).hill.stage.renderer.info.memory })); };
+  const before = await kept();
+  for (const n of [0, 6]) { await press(`.chapters button[data-chapter="${n}"]`); await page.evaluate('hill.show(9)'); await page.evaluate('hill.menu()'); }
+  const after = await kept();
+  check(`${name}: scenes leave nothing behind (${JSON.stringify(before)}, then ${JSON.stringify(after)})`, after.geometries <= before.geometries + 1 && after.textures <= before.textures + 1);
+}
+
 await Promise.all([orders(), goAgain(), remember(), fingers(), valley(false), valley(true)]);
+// Afterward, or six pages at once are too slow to trust.
+await Promise.all([story(false), story(true)]);
 await browser.close();
 if (problems.length) { console.log(`\n${problems.length} problems:\n${problems.join('\n')}`); process.exit(1); }
 console.log('\nEverything arrives, and the page never touches the network.');

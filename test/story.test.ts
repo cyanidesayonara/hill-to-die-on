@@ -52,11 +52,13 @@ function pupil(n: number, seed: number): { match: Match; learned: number; took: 
 }
 
 test('the first chapter can be learned by doing what it says', () => {
-  for (let seed = 1; seed <= 6; seed++) {
+  for (let seed = 1; seed <= 24; seed++) {
     const { match, learned, took } = pupil(0, seed);
     expect(learned, `seed ${seed}, after ${took.map((t) => t.toFixed(0))}`).toBe(CHAPTERS[0]!.lessons.length);
     expect(match.over).toBe(true);
     // Long enough to read, short enough for a first chapter.
+    expect(Math.min(...took), `seed ${seed}`).toBeGreaterThan(1.4);
+    expect(took.at(-1)).toBeGreaterThan(5);
     expect(match.time).toBeGreaterThan(30);
     expect(match.time).toBeLessThan(150);
   }
