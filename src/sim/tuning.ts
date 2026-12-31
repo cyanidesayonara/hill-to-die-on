@@ -431,3 +431,68 @@ export const MARCH_WIDTH = 4;
 export const MARCH_FROM = 5;
 export const QUIET = 9;
 export const MARCH_SURE = 3;
+
+// Television ---------------------------------------------------------------
+
+/** Seconds the crew stays in one place, how wide the frame is and how far from
+ *  either end of the border it keeps. Long enough to walk a squad there. */
+export const AIR_TIME = 24;
+export const AIR_WIDE = 5;
+/** In the valley it films a whole pass, and squads have further to walk. */
+export const AIR_TIME_VALLEY = 45;
+export const AIR_WIDE_VALLEY = 11;
+export const AIR_EDGE = 4;
+/** The next place is at least this share of the border away. */
+export const AIR_ELSEWHERE = 0.25;
+/** What one fall in the frame is worth to the side that fell, and to the side
+ *  that did it. A favor costs 1. */
+export const SYMPATHY = 0.08;
+export const GLORY = 0.02;
+/** A country in trouble is better television: for every meter it is behind, its
+ *  falls are worth this much more, up to so many meters. */
+export const PITY = 0.6;
+export const PITY_MOST = 6;
+/** Nobody saves up more than this, so nobody saves them all for the end. */
+export const FAVORS_KEPT = 2;
+/** Breath from an emergency tea. */
+export const FAVOR_TEA = 0.45;
+/** How much faster everyone comes back to a marching band, how fresh they are
+ *  and for how many seconds it plays. */
+export const BAND_TROT = 2;
+export const BAND_STAMINA = 0.8;
+export const BAND_PLAYS = 10;
+/** Seconds of holiday, and how much better a rest it is than an ordinary one:
+ *  for whoever asked, who has packed a chair, and for the other side. When it
+ *  was the same for both, asking for one was worth nothing. */
+export const HOLIDAY = 9;
+export const HOLIDAY_REST = 3;
+export const HOLIDAY_SURPRISE = 1;
+/** Seconds before the end after which nobody gets one. The clock stops for it. */
+export const NO_HOLIDAY = 15;
+
+// The lake -----------------------------------------------------------------
+
+/** Meters from the middle to the shore, and how steeply the shore climbs.
+ *  Squads start just above it, so every charge ends on the ice. */
+export const SHORE_AT = 7.5;
+export const SHORE_RISE = 0.27;
+/** The ice ends this far from the near end and from the cliff at the far end. */
+export const ICE_FROM = 3.5;
+export const ICE_TO = 23.5;
+export const CLIFF_RISE = 0.5;
+/** The island: the one place in the middle where boots hold. Room for about a
+ *  squad and a half, which is the point of it. */
+export const ISLE_AT = 13.5;
+export const ISLE = 1.5;
+export const ISLE_WIDE = 2.9;
+/** What legs are worth on ice, and how much of the ground's drag is left for
+ *  somebody who slides across it. */
+export const ICE_GRIP = 0.45;
+export const ICE_DRAG = 0.35;
+
+// The meadow ---------------------------------------------------------------
+
+/** The lessons are on a slope that forgives. */
+export const MEADOW_TILT = 0.1;
+export const MEADOW_RIDGE = 0.8;
+export const MEADOW_HOME = 0.09;

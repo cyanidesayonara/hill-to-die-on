@@ -1,5 +1,6 @@
 import { makeRng, type Rng } from './rng.ts';
 import { makeTerrain, type Terrain, type TerrainKind } from './terrain.ts';
+import { Show, type Favor } from './show.ts';
 import { Supply, type Hut } from './supply.ts';
 import * as T from './tuning.ts';
 import { blocked, footing, toward } from './valley.ts';
@@ -91,7 +92,9 @@ export interface Squad {
 export type Command =
   | { squads: number[]; kind: 'go'; x: number; z: number; fx?: number; fz?: number; files?: number }
   | { squads: number[]; kind: 'aim'; at: number | null }
-  | { squads: number[]; kind: 'push' | 'hold' | 'brace' | 'fallback' };
+  | { squads: number[]; kind: 'push' | 'hold' | 'brace' | 'fallback' }
+  /** Ask the ministry for something. For everybody, so it names no squads. */
+  | { squads: []; kind: 'favor'; favor: Favor };
 
 /** Things that happened in a step, for the picture, the sound and the news. */
 export type MatchEvent =
@@ -108,6 +111,9 @@ export type MatchEvent =
   | { kind: 'hut'; side: Side; up: boolean; x: number; z: number }
   /** Tea arrived at a hut, or was left on the road. */
   | { kind: 'tea' | 'spill'; side: Side; x: number; z: number }
+  /** The crew has gone somewhere else. */
+  | { kind: 'air'; x: number; z: number }
+  | { kind: 'favor'; side: Side; favor: Favor }
   | { kind: 'end' };
 
 export interface Cost {
@@ -128,6 +134,8 @@ export interface MatchOptions {
   squads?: number;
   /** What each squad of a side carries. */
   arms?: readonly [readonly Arm[], readonly Arm[]];
+  /** Is there a crew, and are there favors? Yes, unless told otherwise. */
+  television?: boolean;
 }
 
 /** Math.hypot is slow, and browsers may round it differently. The square root
@@ -144,7 +152,8 @@ const newCost = (): Cost => ({
 
 export class Match {
   readonly terrain: Terrain;
-  readonly seconds: number;
+  /** How long it lasts. Holidays are added on. */
+  seconds: number;
   readonly fighters: Fighter[] = [];
   readonly squads: [Squad[], Squad[]] = [[], []];
   /** Where the border crosses each meter of the slope. Starts at 0. */
@@ -157,6 +166,13 @@ export class Match {
   stones: Stone[] = [];
   /** Huts and porters, on the map that has them. */
   readonly supply: Supply | null;
+  readonly show: Show | null;
+  /** Seconds of national holiday left. */
+  holiday = 0;
+  /** Who asked for it. */
+  host: Side = 0;
+  /** Seconds each side's marching band still plays. */
+  readonly band: [number, number] = [0, 0];
 
   private readonly rng: Rng;
   private readonly orders: [Side, Command][] = [];
@@ -243,6 +259,7 @@ export class Match {
     }
     this.via = this.fighters.map(() => null);
     this.supply = this.terrain.kind === 'valley' ? new Supply(this) : null;
+    this.show = options.television === false ? null : new Show(this, options.seed);
     this.ax = new Float64Array(this.fighters.length);
     this.az = new Float64Array(this.fighters.length);
     this.rolled = new Float64Array(this.fighters.length);
@@ -294,6 +311,7 @@ export class Match {
   }
 
   private obey(side: Side, c: Command): void {
+    if (c.kind === 'favor') { this.oblige(side, c.favor); return; }
     for (const q of c.squads) {
       const s = this.squads[side][q];
       if (!s) continue;
@@ -316,6 +334,22 @@ export class Match {
         this.settle(s);
       }
     }
+  }
+
+  private oblige(side: Side, favor: Favor): void {
+    if (!this.show?.can(side, favor)) return;
+    this.show.pay(side, favor);
+    if (favor === 'holiday') { this.holiday = T.HOLIDAY; this.host = side; }
+    if (favor === 'band') this.band[side] = T.BAND_PLAYS;
+    for (const f of this.fighters) {
+      if (f.side !== side) continue;
+      if (favor === 'tea' && f.state === 'up') f.stamina = Math.min(1, f.stamina + T.FAVOR_TEA);
+      if (favor === 'band' && (f.state === 'sulk' || f.state === 'back')) {
+        f.until = 0;
+        f.stamina = Math.max(f.stamina, T.BAND_STAMINA);
+      }
+    }
+    this.events.push({ kind: 'favor', side, favor });
   }
 
   private commandGo(s: Squad, c: Extract<Command, { kind: 'go' }>): void {
@@ -416,15 +450,16 @@ export class Match {
     // Whole millimeters, and whoever is further up the hill goes first when
     // two are level. With their numbers to decide, the front man of a column
     // stepped uphill in one country and downhill in the other. On the
-    // mountain a charge against itself went 127 to 87.
+    // mountain a charge against itself went 127 to 87. Of two on the very same
+    // spot the heavier one goes first, for the same reason.
     const mm = (v: number) => Math.round(v * 1000);
     const ahead = (f: Fighter) => mm(f.x * s.fx + f.z * s.fz);
     const across = (f: Fighter) => mm(f.x * s.fz - f.z * s.fx);
     const uphill = s.fx < 0 ? -1 : 1;
-    men.sort((a, b) => ahead(b) - ahead(a) || mm(b.z) - mm(a.z) || a.id - b.id);
+    men.sort((a, b) => ahead(b) - ahead(a) || mm(b.z) - mm(a.z) || b.mass - a.mass);
     for (let r = 0; r * files < men.length; r++) {
       const row = men.slice(r * files, (r + 1) * files).sort((a, b) =>
-        across(a) - across(b) || (ahead(b) - ahead(a)) * uphill || a.id - b.id);
+        across(a) - across(b) || (ahead(b) - ahead(a) || b.mass - a.mass) * uphill);
       // A short last rank stands in the middle.
       const shift = (wide - row.length) / 2;
       row.forEach((f, i) => { f.rank = r; f.file = i + shift; });
@@ -445,15 +480,26 @@ export class Match {
     this.steps++;
     this.time += dt;
     this.hear();
+    for (const side of [0, 1] as const) this.band[side] = Math.max(0, this.band[side] - dt);
     this.updateSquads();
     this.updateForces(dt);
     this.updateArms(dt);
-    this.supply?.step(dt);
-    this.updateBorder(dt);
-    if (this.time >= this.seconds) {
-      this.over = true;
-      this.events.push({ kind: 'end' });
+    if (this.holiday > 0) {
+      // Nobody works, and that includes the clock, the porters and the posts.
+      this.holiday = Math.max(0, this.holiday - dt);
+      this.seconds += dt;
+    } else {
+      this.supply?.step(dt);
+      this.updateBorder(dt);
     }
+    this.show?.step(dt);
+    if (this.time >= this.seconds) this.finish();
+  }
+
+  /** The whistle. Lessons blow it themselves. */
+  finish(): void {
+    this.over = true;
+    this.events.push({ kind: 'end' });
   }
 
   private updateSquads(): void {
@@ -504,7 +550,7 @@ export class Match {
           this.wasUp[side][s.id] = s.up;
           this.dress(s);
         }
-        this.moveAnchor(s);
+        if (this.holiday <= 0) this.moveAnchor(s);
       }
     }
   }
@@ -690,8 +736,10 @@ export class Match {
         const d2 = dx * dx + dz * dz;
         if (d2 >= reach * reach) continue;
         const d = Math.sqrt(d2) || 0.001;
-        let nx = d2 > 0 ? dx / d : 1;
-        let nz = d2 > 0 ? dz / d : 0;
+        // Two on the very same spot part up and down the hill, the heavier one
+        // up. When they parted left and right, the left one always went left.
+        let nx = d > 0.001 ? dx / d : 0;
+        let nz = d > 0.001 ? dz / d : a.mass > b.mass ? -1 : 1;
         const back = a.state === 'back' || b.state === 'back';
         const soft = back ? (foes ? T.WALKBACK_SOFT : T.PASSING_SOFT)
           : a.state === 'roll' || b.state === 'roll' ? T.ROLL_SOFT
@@ -813,7 +861,7 @@ export class Match {
     bowled: number, lastFoe: number, dt: number,
   ): void {
     const s = this.squads[f.side][f.squad]!;
-    const order = s.order;
+    const order = this.holiday > 0 ? 'hold' : s.order;
 
     // Where the legs want to go.
     let [sx, sz] = this.slot(s, f.file, f.rank);
@@ -868,7 +916,8 @@ export class Match {
     let share: number = T.EFFORT[order];
     if (order === 'brace') share = T.BRACE_SIDE + (share - T.BRACE_SIDE) * clamp(facing * 1.4, 0, 1);
     if (order === 'push') share *= this.heave(f.side, f.squad);
-    const footing = 1 / Math.sqrt(1 + steep * steep * 2);
+    const ice = this.terrain.ice?.(f.x, f.z) ?? 0;
+    const footing = (1 - ice * (1 - T.ICE_GRIP)) / Math.sqrt(1 + steep * steep * 2);
     const steady = legs * (order === 'push' ? T.EFFORT.push : share) * footing * (T.TIRED_LEGS + (1 - T.TIRED_LEGS) * f.stamina);
     let cap = legs * share * footing * (T.TIRED_LEGS + (1 - T.TIRED_LEGS) * f.stamina);
     // Nobody slides off a mountain without help.
@@ -892,9 +941,9 @@ export class Match {
     const climbing = Math.max(0, f.vx * gx + f.vz * gz);
     f.effort += (clamp(work, 0, 1.3) - f.effort) * Math.min(1, dt * 6);
     if (f.effort < T.REST_BELOW && climbing < 0.15) {
-      const gain = T.REST * (1 - f.effort / T.REST_BELOW) * dt * this.rest[f.side][f.squad]!;
+      const gain = T.REST * (1 - f.effort / T.REST_BELOW) * dt * (this.holiday > 0 ? (this.host === f.side ? T.HOLIDAY_REST : T.HOLIDAY_SURPRISE) : this.rest[f.side][f.squad]!);
       // Nobody drinks who is not tired.
-      if (this.supply) this.supply.drink(this.tables[f.squad]![f.side], Math.min(1 - f.stamina, gain));
+      if (this.supply && this.holiday <= 0) this.supply.drink(this.tables[f.squad]![f.side], Math.min(1 - f.stamina, gain));
       f.stamina += gain;
     }
     f.stamina -= f.effort * f.effort * T.TIRE_WORK * (order === 'brace' ? T.BRACE_TIRE : 1) * dt;
@@ -907,7 +956,7 @@ export class Match {
     // Boots sliding the wrong way are the other half of falling over.
     const slide = pushed > 1 ? Math.max(0, ((f.vx - wx) * cx + (f.vz - wz) * cz) / pushed) : 0;
     const over = Math.max(0, strain - T.BALANCE_FROM) + slide * T.SLIDE_TOPPLE;
-    if (over > 0.08 && f.pressure > 0.2) {
+    if (over > 0.08 && f.pressure > 0.2 && this.holiday <= 0) {
       const down = (cx * -gx + cz * -gz) / (pushed || 1);
       const slope = clamp(1 + down * (T.DOWNHILL_TOPPLE - 1) * 4, 0.6, T.DOWNHILL_TOPPLE);
       const flank = 1 + (T.FLANK - 1) * clamp(0.5 - facing, 0, 1);
@@ -915,7 +964,7 @@ export class Match {
     } else {
       f.balance = Math.min(1, f.balance + T.BALANCE_BACK * dt);
     }
-    f.balance -= Math.min(this.behind[f.id]! / f.mass, T.LEGS) * T.BEHIND_TOPPLE * dt;
+    if (this.holiday <= 0) f.balance -= Math.min(this.behind[f.id]! / f.mass, T.LEGS) * T.BEHIND_TOPPLE * dt;
     if (bowled > 0) f.balance -= (bowled * T.BOWL * dt * T.LEGS * 6) / steady;
 
     // Leaning on somebody who steps away.
@@ -949,7 +998,8 @@ export class Match {
       f.vx += (cx - T.ROLL_PULL * gx) * dt;
       f.vz += (cz - T.ROLL_PULL * gz) * dt;
       const v = len(f.vx, f.vz) || 1;
-      const slower = Math.min(T.ROLL_MAX_SPEED, Math.max(0, v - T.ROLL_DRAG * dt)) / v;
+      const drag = T.ROLL_DRAG * (1 - (this.terrain.ice?.(f.x, f.z) ?? 0) * (1 - T.ICE_DRAG));
+      const slower = Math.min(T.ROLL_MAX_SPEED, Math.max(0, v - drag * dt)) / v;
       f.vx *= slower; f.vz *= slower;
       this.rolled[f.id]! += speed * dt;
       cost.metersRolled += speed * dt;
@@ -958,6 +1008,7 @@ export class Match {
         f.state = 'sulk';
         f.since = 0;
         f.until = T.SULK_MIN + this.rng() * (T.SULK_MAX - T.SULK_MIN);
+        if (this.band[f.side] > 0) f.until = 0;
         this.events.push({ kind: 'sulk', id: f.id, side: f.side });
       }
       return;
@@ -976,7 +1027,7 @@ export class Match {
     if (f.since < f.until) return;
     if (f.state === 'sulk') {
       f.state = 'back';
-      f.stamina = Math.max(f.stamina, T.SULK_STAMINA);
+      f.stamina = Math.max(f.stamina, this.band[f.side] > 0 ? T.BAND_STAMINA : T.SULK_STAMINA);
       this.events.push({ kind: 'return', id: f.id, side: f.side });
     } else {
       f.state = 'up';
@@ -998,7 +1049,7 @@ export class Match {
     const dz = tz - f.z;
     const d = len(dx, dz) || 0.001;
     const climb = (dx * gx + dz * gz) / d;
-    const speed = T.WALKBACK_SPEED * clamp(1 - T.CLIMB_SLOW * climb, 0.4, 1.2);
+    const speed = T.WALKBACK_SPEED * (this.band[f.side] > 0 ? T.BAND_TROT : 1) * clamp(1 - T.CLIMB_SLOW * climb, 0.4, 1.2);
     f.vx += ((dx / d) * speed - f.vx) * Math.min(1, dt * 6) + cx * dt;
     f.vz += ((dz / d) * speed - f.vz) * Math.min(1, dt * 6) + cz * dt;
     f.fx = f.vx; f.fz = f.vz;
@@ -1022,7 +1073,7 @@ export class Match {
       const w = T.ARMS[f.arm];
       if (w.every === 0) continue;
       f.rest -= dt;
-      if (f.state !== 'up') { f.swing = -1; continue; }
+      if (f.state !== 'up' || this.holiday > 0) { f.swing = -1; continue; }
       if (f.swing >= 0) {
         f.swing += dt;
         if (f.swing < w.windup) continue;
@@ -1041,7 +1092,7 @@ export class Match {
       if (ready) f.swing = 0;
       else f.rest = 0.15;
     }
-    for (const side of [0, 1] as const) for (const s of this.squads[side]) if (s.machine) this.work(s, s.machine, dt);
+    if (this.holiday <= 0) for (const side of [0, 1] as const) for (const s of this.squads[side]) if (s.machine) this.work(s, s.machine, dt);
     for (let i = this.stones.length - 1; i >= 0; i--) {
       const s = this.stones[i]!;
       if (this.time < s.at) continue;

@@ -1,4 +1,5 @@
 import { Match, type Fighter } from '../src/sim/match.ts';
+import type { TerrainKind } from '../src/sim/terrain.ts';
 import type { Player } from '../src/sim/players.ts';
 import { makeRng } from '../src/sim/rng.ts';
 
@@ -24,7 +25,7 @@ function snap(a: object, b: object): void {
  * the same thing at the same moment never hold a hut behind each other's, and
  * that is where the left one had it easier.
  */
-export function swapped(seed: number, terrain: 'hill' | 'valley', one: () => Player, two: () => Player): string | null {
+export function swapped(seed: number, terrain: TerrainKind, one: () => Player, two: () => Player): string | null {
   const a = new Match({ seed, terrain });
   const b = new Match({ seed, terrain });
   const pairs = a.fighters.map((f): [Fighter, Fighter] => {
