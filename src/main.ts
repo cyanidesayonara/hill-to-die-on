@@ -290,6 +290,7 @@ let mourning = 0;
 /** What the porter has to say right now. */
 function teach(): void {
   const { teacher, air, hud } = game;
+  if (stage) stage.lower = !!teacher?.lesson && game.phase === 'playing';
   for (const el of document.querySelectorAll('.mark')) if (!teacher?.lesson?.mark || !el.matches(teacher.lesson.mark)) el.classList.remove('mark');
   if (!teacher || game.phase !== 'playing') { if (coached !== -1) { coached = -1; coach.say('', '', null); } air.point = null; hud.know(ALL_ORDERS); return; }
   hud.know(teacher.known);

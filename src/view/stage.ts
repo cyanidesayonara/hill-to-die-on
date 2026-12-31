@@ -71,6 +71,12 @@ export class Stage {
     this.sun.castShadow = shadows;
   }
 
+  /** While the porter talks the whole picture sits lower by this share of the
+   *  window: his box covered the squad on the top ledge. */
+  private static readonly LOWER = 0.065;
+  lower = false;
+  private low = 0;
+
   private get big(): boolean { return this.terrain.half > FIELD_X; }
 
   /** Looks at another map, from where the left side starts. */
@@ -93,6 +99,7 @@ export class Stage {
     const h = innerHeight;
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
+    if (this.low) this.camera.setViewOffset(w, h, 0, -this.low * h, w, h);
     this.camera.updateProjectionMatrix();
     // Far enough back to see both homes, whatever the shape of the window.
     const half = Math.tan((this.camera.fov * Math.PI) / 360);
@@ -187,6 +194,13 @@ export class Stage {
     this.now.x += (this.want.x - this.now.x) * k;
     this.now.z += (this.want.z - this.now.z) * k;
     this.now.zoom += (this.want.zoom - this.now.zoom) * k;
+    const low = this.lower ? Stage.LOWER : 0;
+    if (this.low !== low) {
+      this.low += (low - this.low) * k;
+      if (Math.abs(this.low - low) < 0.0005) this.low = low;
+      if (this.low === 0) this.camera.clearViewOffset();
+      else this.camera.setViewOffset(innerWidth, innerHeight, 0, -this.low * innerHeight, innerWidth, innerHeight);
+    }
     const { x, z, zoom } = this.now;
     this.focus.set(x, this.terrain.height(x, z), -z);
     // The hill leans toward the viewer already. Any higher than this and it
